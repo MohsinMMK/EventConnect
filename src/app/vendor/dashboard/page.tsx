@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { BookingStatusBadge } from "@/components/shared/booking-status-badge";
 import { CountdownTimer } from "@/components/shared/countdown-timer";
+import { BookingActionButtons } from "@/components/vendor/booking-action-buttons";
 import { listBookingsForVendor } from "@/services/bookings";
 import { formatCurrencyInr } from "@/lib/utils";
 import { generatePageMetadata } from "@/lib/seo";
@@ -15,8 +16,22 @@ export const metadata: Metadata = generatePageMetadata({
   noIndex: true, // Private page, don't index
 });
 
+import { redirect } from "next/navigation";
+import { getServerUser } from "@/lib/supabase/server";
+import { getVendorByUserId } from "@/services/vendors";
+
 export default async function VendorDashboardPage() {
-  const bookings = await listBookingsForVendor("vendor-venue-1");
+  const user = await getServerUser();
+  if (!user) {
+    redirect("/login");
+  }
+
+  const vendor = await getVendorByUserId(user.id);
+  if (!vendor) {
+    redirect("/vendor/onboarding");
+  }
+
+  const bookings = await listBookingsForVendor(vendor.id);
 
   // Separate pending and other bookings
   const pendingBookings = bookings.filter((b) => b.status === "PENDING");
@@ -78,16 +93,7 @@ export default async function VendorDashboardPage() {
                     <p>Quote: {formatCurrencyInr(booking.finalPrice ?? booking.quotedPrice)}</p>
                     <CountdownTimer expiresAt={booking.expiresAt} />
                     <div className="flex gap-2 pt-2">
-                      <Button size="sm" variant="secondary" aria-label={`Accept booking ${booking.id}`}>
-                        Accept
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        aria-label={`Reject booking ${booking.id}`}
-                      >
-                        Reject
-                      </Button>
+                      <BookingActionButtons bookingId={booking.id} />
                       <Link
                         href={`/vendor/bookings/${booking.id}`}
                         className="inline-flex h-8 items-center rounded-xl border border-zinc-300 bg-white/70 px-3 text-xs font-medium text-zinc-900 transition hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"

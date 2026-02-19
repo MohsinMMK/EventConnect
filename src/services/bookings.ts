@@ -179,6 +179,22 @@ export async function createBookingRequests(
 }
 
 /**
+ * Create a single booking request
+ */
+export async function createBooking(input: CreateBookingInput): Promise<BookingEntity> {
+  const { bookings, duplicates } = await createBookingRequests([input]);
+  
+  if (bookings.length === 0) {
+    if (duplicates[0]) {
+      throw new Error("Duplicate booking request");
+    }
+    throw new Error("Failed to create booking request");
+  }
+  
+  return bookings[0];
+}
+
+/**
  * Transition booking status with state machine enforcement
  * This is the primary method for status changes - use this instead of updateBookingStatus
  * for all state transitions to ensure proper validation and audit logging

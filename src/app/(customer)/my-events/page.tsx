@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { EventStackCard } from "@/components/shared/event-stack-card";
-import { mockVendors } from "@/lib/mock-data";
+import { getVendorsByIds } from "@/services/vendors";
 import { listBookingsForEvent } from "@/services/bookings";
 import { listEventsByCustomer } from "@/services/events";
 import { generatePageMetadata } from "@/lib/seo";
@@ -43,12 +43,16 @@ export default async function MyEventsPage() {
           await Promise.all(
             events.map(async (event) => {
               const bookings = await listBookingsForEvent(event.id);
+              // Fetch only the vendors associated with these bookings
+              const vendorIds = Array.from(new Set(bookings.map((b) => b.vendorId)));
+              const vendors = await getVendorsByIds(vendorIds);
+              
               return (
                 <div key={event.id} role="listitem">
                   <EventStackCard
                     event={event}
                     bookings={bookings}
-                    vendors={mockVendors}
+                    vendors={vendors}
                   />
                 </div>
               );
