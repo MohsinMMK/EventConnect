@@ -1,0 +1,7 @@
+project_id = "eventconnect"
+
+[functions.expire-pending-bookings]
+verify_jwt = false
+
+[functions.calculate-penalty]
+verify_jwt = false
