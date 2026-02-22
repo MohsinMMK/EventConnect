@@ -58,25 +58,25 @@
 
 ### Messaging (MSG)
 
-- [ ] **MSG-01**: Customer and vendor can exchange messages within a booking scope
-- [ ] **MSG-02**: Messages persist in database and sync across sessions
-- [ ] **MSG-03**: Real-time message delivery via Supabase Realtime channels
-- [ ] **MSG-04**: Read receipts track when messages are seen
+- [x] **MSG-01**: Customer and vendor can exchange messages within a booking scope
+- [x] **MSG-02**: Messages persist in database and sync across sessions
+- [x] **MSG-03**: Real-time message delivery via Supabase Realtime channels
+- [x] **MSG-04**: Read receipts track when messages are seen
 
 ### Privacy & Trust (PRIV)
 
-- [ ] **PRIV-01**: Vendor contact details are masked until booking is PAID
-- [ ] **PRIV-02**: Contact reveal only happens on PAID or COMPLETED status
-- [ ] **PRIV-03**: Reviews use double-blind reveal (both parties submit before either sees the other)
-- [ ] **PRIV-04**: Reviews are only available after event completion date
+- [x] **PRIV-01**: Vendor contact details are masked until booking is PAID
+- [x] **PRIV-02**: Contact reveal only happens on PAID or COMPLETED status
+- [x] **PRIV-03**: Reviews use double-blind reveal (both parties submit before either sees the other)
+- [x] **PRIV-04**: Reviews are only available after event completion date
 
 ### Admin Operations (ADMN)
 
-- [ ] **ADMN-01**: Admin can view platform-wide metrics dashboard
-- [ ] **ADMN-02**: Admin can manage disputed bookings with resolution workflow
-- [ ] **ADMN-03**: Admin can waive vendor penalties with reason capture
-- [ ] **ADMN-04**: Admin can suspend/unsuspend vendors with reason capture
-- [ ] **ADMN-05**: All admin actions have immutable audit trail
+- [x] **ADMN-01**: Admin can view platform-wide metrics dashboard
+- [x] **ADMN-02**: Admin can manage disputed bookings with resolution workflow
+- [x] **ADMN-03**: Admin can waive vendor penalties with reason capture
+- [x] **ADMN-04**: Admin can suspend/unsuspend vendors with reason capture
+- [x] **ADMN-05**: All admin actions have immutable audit trail
 
 ### Quality & Security (QUAL)
 
@@ -162,19 +162,19 @@
 | REFN-04 | Phase 4 | Pending |
 | REFN-05 | Phase 4 | Pending |
 | REFN-06 | Phase 4 | Pending |
-| MSG-01 | Phase 5 | Pending |
-| MSG-02 | Phase 5 | Pending |
-| MSG-03 | Phase 5 | Pending |
-| MSG-04 | Phase 5 | Pending |
-| PRIV-01 | Phase 5 | Pending |
-| PRIV-02 | Phase 5 | Pending |
-| PRIV-03 | Phase 5 | Pending |
-| PRIV-04 | Phase 5 | Pending |
-| ADMN-01 | Phase 6 | Pending |
-| ADMN-02 | Phase 6 | Pending |
-| ADMN-03 | Phase 6 | Pending |
-| ADMN-04 | Phase 6 | Pending |
-| ADMN-05 | Phase 6 | Pending |
+| MSG-01 | Phase 5 | Complete |
+| MSG-02 | Phase 5 | Complete |
+| MSG-03 | Phase 5 | Complete |
+| MSG-04 | Phase 5 | Complete |
+| PRIV-01 | Phase 5 | Complete |
+| PRIV-02 | Phase 5 | Complete |
+| PRIV-03 | Phase 5 | Complete |
+| PRIV-04 | Phase 5 | Complete |
+| ADMN-01 | Phase 6 | Complete |
+| ADMN-02 | Phase 6 | Complete |
+| ADMN-03 | Phase 6 | Complete |
+| ADMN-04 | Phase 6 | Complete |
+| ADMN-05 | Phase 6 | Complete |
 | QUAL-01 | Phase 7 | Pending |
 | QUAL-02 | Phase 7 | Pending |
 | QUAL-03 | Phase 7 | Pending |

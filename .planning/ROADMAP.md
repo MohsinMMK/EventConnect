@@ -21,11 +21,14 @@ Decimal phases appear between their surrounding integers in numeric order.
 
 </details>
 
-- [x] **Phase 2: Booking Engine** - Deterministic booking state machine with expiry enforcement and audit trail (completed 2026-02-22)
+- [x] **Phase 2: Booking Engine** - Deterministic booking state machine with expiry enforcement and audit trail
+ (completed 2026-02-22)
 - [ ] **Phase 3: Auth, RBAC, and Onboarding** - Real auth flows, role-based route protection, vendor onboarding
 - [ ] **Phase 4: Payments and Financial Ledger** - Stripe Connect payments, refund tiers, penalty ledger, payouts
-- [ ] **Phase 5: Messaging, Privacy, and Trust** - Realtime chat, contact masking, double-blind reviews
-- [ ] **Phase 6: Admin Operations** - Dispute resolution, platform metrics, vendor management, audit trails
+- [x] **Phase 5: Messaging, Privacy, and Trust** - Realtime chat, contact masking, double-blind reviews
+ (completed 2026-02-22)
+- [x] **Phase 6: Admin Operations** - Dispute resolution, platform metrics, vendor management, audit trails
+ (completed 2026-02-22)
 - [ ] **Phase 7: Quality and Security** - Test suites, CI pipeline, rate limiting, input sanitization
 - [ ] **Phase 8: Performance, Accessibility, and SEO** - Core Web Vitals, WCAG 2.1 AA, vendor page SEO
 - [ ] **Phase 9: Observability and Launch Readiness** - Structured logging, error tracking, analytics, health checks
@@ -150,8 +153,8 @@ Phases execute in numeric order: 2 -> 2.1 -> 2.2 -> 3 -> ... -> 10
 | 2. Booking Engine | 2/2 | Complete   | 2026-02-22 |
 | 3. Auth, RBAC, and Onboarding | 0/TBD | Not started | - |
 | 4. Payments and Financial Ledger | 0/TBD | Not started | - |
-| 5. Messaging, Privacy, and Trust | 0/TBD | Not started | - |
-| 6. Admin Operations | 0/TBD | Not started | - |
+| 5. Messaging, Privacy, and Trust | 5/5 | Complete | 2026-02-22 |
+| 6. Admin Operations | 8/8 | Complete | 2026-02-22 |
 | 7. Quality and Security | 0/TBD | Not started | - |
 | 8. Performance, Accessibility, and SEO | 0/TBD | Not started | - |
 | 9. Observability and Launch Readiness | 0/TBD | Not started | - |
