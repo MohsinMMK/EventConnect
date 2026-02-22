@@ -6,9 +6,9 @@ import { getBookingById, transitionBookingStatus } from "@/services/bookings";
 import { createPenalty } from "@/services/ledger";
 import { calculateVendorPenalty, canProcessRefund } from "@/services/payments";
 import { decrementVendorReliabilityScore } from "@/services/vendors";
-import { createRefund, retrievePaymentIntent, generateIdempotencyKey } from "@/services/stripe";
 import { createRefundRecord } from "@/services/ledger";
-import { VENDOR_PENALTY_PERCENT } from "@/services/stripe";
+import { getPaymentGateway } from "@/services/gateway-factory";
+import type { GatewayType } from "@/services/payment-gateway-types";
 
 const cancelSchema = z.object({
   bookingId: z.string().uuid(),
@@ -86,9 +86,10 @@ export async function cancelAcceptedBooking(
     }
 
     const bookingValue = booking.finalPrice ?? booking.quotedPrice;
-    
-    // Calculate penalty
-    const penaltyAmount = calculateVendorPenalty(bookingValue, VENDOR_PENALTY_PERCENT);
+
+    // Calculate penalty (vendor cancellation = 15% flat)
+    const VENDOR_PENALTY_PERCENT = Number(process.env.VENDOR_CANCELLATION_PENALTY_PERCENT ?? 15);
+    const penaltyAmount = Math.round(bookingValue * (VENDOR_PENALTY_PERCENT / 100));
 
     // Create penalty record
     const penalty = await createPenalty({
@@ -105,38 +106,36 @@ export async function cancelAcceptedBooking(
     // Process full refund to customer if booking was paid
     let customerRefund: { refundAmount: number; stripeRefundId?: string } | undefined;
     
-    if (booking.status === "PAID" && booking.stripePaymentIntentId) {
+    if (booking.status === "PAID") {
       const refundCheck = canProcessRefund(booking.status, booking.paidAt);
-      
+
       if (refundCheck.canRefund) {
-        // Verify payment intent
-        const paymentIntent = await retrievePaymentIntent(booking.stripePaymentIntentId);
-        
-        if (paymentIntent.status === "succeeded") {
-          const { toSmallestCurrencyUnit } = await import("@/services/stripe");
-          const refundAmountPaisa = toSmallestCurrencyUnit(bookingValue);
-          
-          const idempotencyKey = generateIdempotencyKey("vendor_cancel_refund", bookingId);
-          
+        const gatewayPaymentId = booking.stripePaymentIntentId ?? booking.paymentGatewayOrderId;
+
+        if (gatewayPaymentId) {
+          const gatewayType: GatewayType = booking.paymentGateway ?? "stripe";
+          const gateway = getPaymentGateway(gatewayType);
+
           try {
-            const stripeRefund = await createRefund({
-              paymentIntentId: booking.stripePaymentIntentId,
-              amount: refundAmountPaisa,
-              reason: "requested_by_customer",
+            const { toSmallestCurrencyUnit } = await import("@/services/stripe");
+            const refundAmountPaisa = toSmallestCurrencyUnit(bookingValue);
+
+            const refundResult = await gateway.createRefund({
+              gatewayPaymentId,
+              amountPaisa: refundAmountPaisa,
+              reason: "Vendor cancellation - full refund",
               metadata: {
                 booking_id: bookingId,
-                reason: "Vendor cancellation - full refund",
                 vendor_reason: reason,
               },
-              idempotencyKey,
+              idempotencyKey: `vendor_cancel_refund_${bookingId}_${Date.now()}`,
             });
 
             customerRefund = {
               refundAmount: bookingValue,
-              stripeRefundId: stripeRefund.id,
+              stripeRefundId: refundResult.refundId,
             };
 
-            // Create refund record
             await createRefundRecord({
               bookingId,
               customerId: booking.customerId,
@@ -144,12 +143,10 @@ export async function cancelAcceptedBooking(
               refundAmount: bookingValue,
               retainedAmount: 0,
               refundReason: `Vendor cancellation: ${reason}`,
-              stripeRefundId: stripeRefund.id,
               status: "PROCESSED",
             });
           } catch (refundError) {
             console.error("Refund failed for vendor cancellation:", refundError);
-            // Continue with cancellation even if refund fails - will be handled by webhook or manual process
           }
         }
       }
