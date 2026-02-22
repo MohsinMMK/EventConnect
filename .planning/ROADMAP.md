@@ -43,7 +43,11 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. A booking left unanswered for 12 hours automatically moves to EXPIRED
   4. Submitting a duplicate booking request for the same event+vendor is rejected with a clear message
   5. Two simultaneous updates to the same booking do not corrupt its state
-**Plans**: TBD
+**Plans:** 2 plans
+
+Plans:
+- [ ] 02-01-PLAN.md — DB hardening: duplicate detection, missing transitions, reliability decrements, system user, pg_cron
+- [ ] 02-02-PLAN.md — TypeScript hardening: remove legacy bypass, align state machine, version-aware transitions
 
 ### Phase 3: Auth, RBAC, and Onboarding
 **Goal**: Users can securely access their accounts, routes are protected by role, and vendors can onboard
