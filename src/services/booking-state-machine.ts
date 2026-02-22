@@ -13,7 +13,7 @@ export interface TransitionContext {
 }
 
 export const VALID_TRANSITIONS: Record<BookingStatus, BookingStatus[]> = {
-  PENDING: ["ACCEPTED", "REJECTED", "EXPIRED_12H"],
+  PENDING: ["ACCEPTED", "REJECTED", "EXPIRED_12H", "CUSTOMER_CANCELLED"],
   ACCEPTED: ["PAID", "VENDOR_CANCELLED"],
   REJECTED: [],
   EXPIRED_12H: [],
@@ -31,6 +31,7 @@ export const TRANSITION_TRIGGERS: Record<
   VENDOR_ACCEPT: { from: "PENDING", to: "ACCEPTED", actor: ["VENDOR", "ADMIN"] },
   VENDOR_REJECT: { from: "PENDING", to: "REJECTED", actor: ["VENDOR", "ADMIN"] },
   SYSTEM_EXPIRE: { from: "PENDING", to: "EXPIRED_12H", actor: ["SYSTEM", "ADMIN"] },
+  CUSTOMER_CANCEL_PENDING: { from: "PENDING", to: "CUSTOMER_CANCELLED", actor: ["CUSTOMER", "ADMIN"] },
   CUSTOMER_PAY: { from: "ACCEPTED", to: "PAID", actor: ["CUSTOMER", "ADMIN"] },
   VENDOR_CANCEL: { from: "ACCEPTED", to: "VENDOR_CANCELLED", actor: ["VENDOR", "ADMIN"] },
   CUSTOMER_CANCEL_PAID: { from: "PAID", to: "CUSTOMER_CANCELLED", actor: ["CUSTOMER", "ADMIN"] },
@@ -90,6 +91,7 @@ export class BookingStateMachine {
       "PENDING:ACCEPTED": "Vendor accepted the booking request",
       "PENDING:REJECTED": "Vendor rejected the booking request",
       "PENDING:EXPIRED_12H": "Booking expired after 12-hour vendor response window",
+      "PENDING:CUSTOMER_CANCELLED": "Customer cancelled before vendor responded",
       "ACCEPTED:PAID": "Customer completed payment",
       "ACCEPTED:VENDOR_CANCELLED": "Vendor cancelled after accepting",
       "PAID:CUSTOMER_CANCELLED": "Customer cancelled after payment",

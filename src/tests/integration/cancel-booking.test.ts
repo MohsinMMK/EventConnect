@@ -3,23 +3,32 @@ import { cancelBookingAsCustomer } from "@/app/(customer)/actions/cancel-booking
 
 // Mock the bookings service
 vi.mock("@/services/bookings", () => ({
-  updateBookingStatus: vi.fn(async (bookingId, status) => {
+  transitionBookingStatus: vi.fn(async (bookingId, status, actorId, reason) => {
     if (bookingId === "non-existent") {
-      return null;
+      return { success: false, error: "Booking not found" };
     }
     return {
-      id: bookingId,
-      eventId: "evt-test-1",
-      customerId: "cust-1",
-      vendorId: "vendor-1",
-      serviceType: "VENUE",
-      status,
-      quotedPrice: 100000,
-      requestSentAt: new Date().toISOString(),
-      expiresAt: new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString(),
-      respondedAt: new Date().toISOString(),
+      success: true,
+      booking: {
+        id: bookingId,
+        eventId: "evt-test-1",
+        customerId: "cust-1",
+        vendorId: "vendor-1",
+        serviceType: "VENUE",
+        status,
+        quotedPrice: 100000,
+        requestSentAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString(),
+        respondedAt: new Date().toISOString(),
+      },
+      previousStatus: "PAID",
     };
   }),
+}));
+
+// Mock getServerUser
+vi.mock("@/lib/supabase/server", () => ({
+  getServerUser: vi.fn(async () => ({ id: "user-customer-1", email: "customer@test.com" })),
 }));
 
 describe("cancelBookingAsCustomer (Integration)", () => {
@@ -33,7 +42,7 @@ describe("cancelBookingAsCustomer (Integration)", () => {
 
     expect(result.success).toBe(true);
     expect(result.booking).toBeDefined();
-    expect(result.booking.status).toBe("CUSTOMER_CANCELLED");
+    expect(result.booking!.status).toBe("CUSTOMER_CANCELLED");
   });
 
   it("should return validation error for short reason", async () => {

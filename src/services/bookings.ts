@@ -164,6 +164,9 @@ export async function createBookingRequests(
     };
 
     if (!result.success) {
+      if (result.error?.includes('active booking already exists')) {
+        throw new Error(`Duplicate booking: ${result.error}`);
+      }
       throw new Error(result.error || "Failed to create booking");
     }
 
@@ -205,6 +208,7 @@ export async function transitionBookingStatus(
   actorId: string,
   reason?: string,
   metadata?: Record<string, unknown>,
+  version?: number,
 ): Promise<BookingTransitionResult> {
   const supabase = await createSupabaseServerClient();
 
@@ -213,7 +217,9 @@ export async function transitionBookingStatus(
     p_new_status: newStatus,
     p_actor_id: actorId,
     p_reason: reason,
-    p_metadata: metadata || {},
+    p_metadata: version !== undefined
+      ? { ...metadata, expected_version: version }
+      : metadata || {},
   });
 
   if (error) {
@@ -251,99 +257,50 @@ export async function transitionBookingStatus(
 }
 
 /**
- * Update booking status (legacy method - prefer transitionBookingStatus)
- * Use this for simple status updates without full transition validation
+ * Update booking status via state machine (replaces legacy bypass)
+ * @deprecated Use transitionBookingStatus directly
  */
 export async function updateBookingStatus(
-  bookingId: string, 
+  bookingId: string,
   status: BookingStatus,
-  options?: {
-    actorId?: string;
-    cancellationReason?: string;
-    finalPrice?: number;
-    platformFeeAmount?: number;
-    vendorPayoutAmount?: number;
-  }
+  actorId: string,
+  reason?: string,
 ): Promise<BookingEntity | null> {
-  // If actorId is provided, use the state machine transition
-  if (options?.actorId) {
-    const result = await transitionBookingStatus(
-      bookingId,
-      status,
-      options.actorId,
-      options.cancellationReason,
-    );
-    return result.booking || null;
-  }
-
-  // Otherwise, fall back to direct update (for system operations)
-  const supabase = await createSupabaseServerClient();
-  
-  const update: Record<string, unknown> = {
-    status,
-    responded_at: new Date().toISOString(),
-  };
-
-  if (status === "CUSTOMER_CANCELLED" || status === "VENDOR_CANCELLED") {
-    update.cancelled_at = new Date().toISOString();
-    update.cancellation_reason = options?.cancellationReason;
-  }
-
-  if (status === "PAID") {
-    update.paid_at = new Date().toISOString();
-    if (options?.finalPrice !== undefined) update.final_price = options.finalPrice;
-    if (options?.platformFeeAmount !== undefined) update.platform_fee_amount = options.platformFeeAmount;
-    if (options?.vendorPayoutAmount !== undefined) update.vendor_payout_amount = options.vendorPayoutAmount;
-  }
-
-  const { data, error } = await supabase
-    .from("bookings")
-    .update(update)
-    .eq("id", bookingId)
-    .select()
-    .single();
-
-  if (error) {
-    throw new Error(`Failed to update booking: ${error.message}`);
-  }
-
-  return toBookingEntity(data);
+  const result = await transitionBookingStatus(bookingId, status, actorId, reason);
+  return result.booking || null;
 }
 
 /**
  * Mark booking as paid with payment details
+ * Updates payment data fields first, then transitions status through state machine
  */
 export async function markBookingAsPaid(
   bookingId: string,
+  actorId: string,
   paymentDetails: {
     finalPrice: number;
     platformFeeAmount: number;
     vendorPayoutAmount: number;
     stripePaymentIntentId: string;
   },
-): Promise<BookingEntity | null> {
+): Promise<BookingTransitionResult> {
+  // First update payment fields (these are data, not status)
   const supabase = await createSupabaseServerClient();
-
-  const { data, error } = await supabase
+  await supabase
     .from("bookings")
     .update({
       final_price: paymentDetails.finalPrice,
       platform_fee_amount: paymentDetails.platformFeeAmount,
       vendor_payout_amount: paymentDetails.vendorPayoutAmount,
       stripe_payment_intent_id: paymentDetails.stripePaymentIntentId,
-      paid_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     })
-    .eq("id", bookingId)
-    .select()
-    .single();
+    .eq("id", bookingId);
 
-  if (error) {
-    console.error("Error marking booking as paid:", error);
-    return null;
-  }
-
-  return toBookingEntity(data);
+  // Then transition status through state machine
+  return transitionBookingStatus(bookingId, "PAID", actorId, "Payment completed", {
+    stripe_payment_intent_id: paymentDetails.stripePaymentIntentId,
+  });
 }
 
 /**
@@ -393,7 +350,8 @@ export async function updateBookingPaymentIntent(
 }
 
 /**
- * Update booking with payment details
+ * Update booking with payment details and transition status through state machine
+ * Used by Stripe webhook to record payment and mark as PAID
  */
 export async function updateBookingPaymentDetails(
   bookingId: string,
@@ -404,32 +362,37 @@ export async function updateBookingPaymentDetails(
     status: BookingStatus;
   }
 ): Promise<BookingEntity> {
+  // Update payment data fields (not status)
   const supabase = await createSupabaseServerClient();
-  
-  const update: Record<string, unknown> = {
-    final_price: params.finalPrice,
-    platform_fee_amount: params.platformFeeAmount,
-    vendor_payout_amount: params.vendorPayoutAmount,
-    status: params.status,
-    updated_at: new Date().toISOString(),
-  };
-
-  if (params.status === "PAID") {
-    update.paid_at = new Date().toISOString();
-  }
-
-  const { data, error } = await supabase
+  await supabase
     .from("bookings")
-    .update(update)
-    .eq("id", bookingId)
-    .select()
-    .single();
+    .update({
+      final_price: params.finalPrice,
+      platform_fee_amount: params.platformFeeAmount,
+      vendor_payout_amount: params.vendorPayoutAmount,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", bookingId);
 
-  if (error) {
-    throw new Error(`Failed to update booking payment details: ${error.message}`);
+  // Transition status through state machine using system actor
+  const SYSTEM_ACTOR_ID = "00000000-0000-0000-0000-000000000000";
+  const result = await transitionBookingStatus(
+    bookingId,
+    params.status,
+    SYSTEM_ACTOR_ID,
+    `Payment processed - status set to ${params.status}`,
+  );
+
+  if (!result.success) {
+    throw new Error(`Failed to transition booking: ${result.error}`);
   }
 
-  return toBookingEntity(data);
+  // Return the updated booking entity
+  if (!result.booking) {
+    throw new Error("Booking not found after transition");
+  }
+
+  return result.booking;
 }
 
 /**

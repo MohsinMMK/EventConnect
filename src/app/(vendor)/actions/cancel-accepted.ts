@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { createSupabaseServerClient, requireVendor } from "@/lib/supabase/server";
-import { getBookingById, updateBookingStatus } from "@/services/bookings";
+import { getBookingById, transitionBookingStatus } from "@/services/bookings";
 import { createPenalty } from "@/services/ledger";
 import { calculateVendorPenalty, canProcessRefund } from "@/services/payments";
 import { decrementVendorReliabilityScore } from "@/services/vendors";
@@ -156,9 +156,7 @@ export async function cancelAcceptedBooking(
     }
 
     // Update booking status
-    await updateBookingStatus(bookingId, "VENDOR_CANCELLED", {
-      cancellationReason: reason,
-    });
+    await transitionBookingStatus(bookingId, "VENDOR_CANCELLED", user.id, reason);
 
     return {
       success: true,

@@ -3,23 +3,32 @@ import { acceptBooking, rejectBooking } from "@/app/(vendor)/actions/respond-to-
 
 // Mock the bookings service
 vi.mock("@/services/bookings", () => ({
-  updateBookingStatus: vi.fn(async (bookingId, status) => {
+  transitionBookingStatus: vi.fn(async (bookingId, status, actorId) => {
     if (bookingId === "non-existent") {
-      return null;
+      return { success: false, error: "Booking not found" };
     }
     return {
-      id: bookingId,
-      eventId: "evt-test-1",
-      customerId: "cust-1",
-      vendorId: "vendor-1",
-      serviceType: "VENUE",
-      status,
-      quotedPrice: 100000,
-      requestSentAt: new Date().toISOString(),
-      expiresAt: new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString(),
-      respondedAt: new Date().toISOString(),
+      success: true,
+      booking: {
+        id: bookingId,
+        eventId: "evt-test-1",
+        customerId: "cust-1",
+        vendorId: "vendor-1",
+        serviceType: "VENUE",
+        status,
+        quotedPrice: 100000,
+        requestSentAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString(),
+        respondedAt: new Date().toISOString(),
+      },
+      previousStatus: "PENDING",
     };
   }),
+}));
+
+// Mock getServerUser
+vi.mock("@/lib/supabase/server", () => ({
+  getServerUser: vi.fn(async () => ({ id: "user-vendor-1", email: "vendor@test.com" })),
 }));
 
 describe("respond-to-request actions (Integration)", () => {
@@ -29,7 +38,7 @@ describe("respond-to-request actions (Integration)", () => {
 
       expect(result.success).toBe(true);
       expect(result.booking).toBeDefined();
-      expect(result.booking.status).toBe("ACCEPTED");
+      expect(result.booking!.status).toBe("ACCEPTED");
     });
 
     it("should return error when booking ID is invalid", async () => {
@@ -46,7 +55,7 @@ describe("respond-to-request actions (Integration)", () => {
 
       expect(result.success).toBe(true);
       expect(result.booking).toBeDefined();
-      expect(result.booking.status).toBe("REJECTED");
+      expect(result.booking!.status).toBe("REJECTED");
     });
 
     it("should return error when booking ID is invalid", async () => {

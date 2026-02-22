@@ -1,7 +1,8 @@
 "use server";
 
-import { updateBookingStatus } from "@/services/bookings";
+import { transitionBookingStatus } from "@/services/bookings";
 import { checkRateLimit, logSecurityEvent, getClientIdentifier } from "@/lib/security/rate-limiter";
+import { getServerUser } from "@/lib/supabase/server";
 import { isValidBookingId } from "@/lib/security/input-sanitizer";
 
 export async function acceptBooking(bookingId: string) {
@@ -30,18 +31,23 @@ export async function acceptBooking(bookingId: string) {
   }
 
   try {
-    const booking = await updateBookingStatus(bookingId, "ACCEPTED");
+    const user = await getServerUser();
+    if (!user) {
+      return { success: false, error: "Authentication required" };
+    }
 
-    if (!booking) {
-      return { success: false, error: "Booking not found" };
+    const result = await transitionBookingStatus(bookingId, "ACCEPTED", user.id);
+
+    if (!result.success) {
+      return { success: false, error: result.error || "Failed to accept booking" };
     }
 
     logSecurityEvent("BOOKING_ACCEPTED", {
       bookingId,
-      vendorId: booking.vendorId,
+      vendorId: result.booking?.vendorId,
     });
 
-    return { success: true, booking };
+    return { success: true, booking: result.booking };
   } catch (error) {
     logSecurityEvent("BOOKING_ACCEPT_FAILED", {
       bookingId,
@@ -78,18 +84,23 @@ export async function rejectBooking(bookingId: string) {
   }
 
   try {
-    const booking = await updateBookingStatus(bookingId, "REJECTED");
+    const user = await getServerUser();
+    if (!user) {
+      return { success: false, error: "Authentication required" };
+    }
 
-    if (!booking) {
-      return { success: false, error: "Booking not found" };
+    const result = await transitionBookingStatus(bookingId, "REJECTED", user.id);
+
+    if (!result.success) {
+      return { success: false, error: result.error || "Failed to reject booking" };
     }
 
     logSecurityEvent("BOOKING_REJECTED", {
       bookingId,
-      vendorId: booking.vendorId,
+      vendorId: result.booking?.vendorId,
     });
 
-    return { success: true, booking };
+    return { success: true, booking: result.booking };
   } catch (error) {
     logSecurityEvent("BOOKING_REJECT_FAILED", {
       bookingId,

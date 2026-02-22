@@ -1,8 +1,9 @@
 "use server";
 
 import { customerCancelSchema } from "@/lib/validation/schemas";
-import { updateBookingStatus } from "@/services/bookings";
+import { transitionBookingStatus } from "@/services/bookings";
 import { checkRateLimit, logSecurityEvent, getClientIdentifier } from "@/lib/security/rate-limiter";
+import { getServerUser } from "@/lib/supabase/server";
 import { sanitizeText, isValidBookingId } from "@/lib/security/input-sanitizer";
 
 export async function cancelBookingAsCustomer(input: unknown) {
@@ -54,8 +55,26 @@ export async function cancelBookingAsCustomer(input: unknown) {
     // Sanitize reason
     const sanitizedReason = sanitizeText(parsed.data.reason, { maxLength: 500 });
 
-    const booking = await updateBookingStatus(parsed.data.bookingId, "CUSTOMER_CANCELLED");
+    const user = await getServerUser();
+    if (!user) {
+      return { success: false, error: "Authentication required" };
+    }
 
+    const result = await transitionBookingStatus(
+      parsed.data.bookingId,
+      "CUSTOMER_CANCELLED",
+      user.id,
+      sanitizedReason,
+    );
+
+    if (!result.success) {
+      return {
+        success: false,
+        error: result.error || "Failed to cancel booking",
+      };
+    }
+
+    const booking = result.booking;
     if (!booking) {
       return {
         success: false,

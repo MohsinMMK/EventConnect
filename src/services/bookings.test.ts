@@ -246,7 +246,7 @@ describe("Booking Services", () => {
   });
 
   describe("updateBookingStatus", () => {
-    it("should use transition when actorId is provided", async () => {
+    it("should always use transition RPC (no bypass)", async () => {
       mockSupabase.rpc.mockResolvedValue({
         data: {
           success: true,
@@ -282,40 +282,9 @@ describe("Booking Services", () => {
         return mockSupabase;
       });
 
-      const booking = await updateBookingStatus("booking-123", "ACCEPTED", { actorId: "user-1" });
+      const booking = await updateBookingStatus("booking-123", "ACCEPTED", "user-1");
 
       expect(mockSupabase.rpc).toHaveBeenCalledWith("transition_booking_status", expect.any(Object));
-    });
-
-    it("should update directly when no actorId provided", async () => {
-      const mockUpdatedBooking = {
-        id: "booking-123",
-        event_id: "evt-123",
-        customer_id: "cust-1",
-        vendor_id: "vendor-1",
-        service_type: "VENUE",
-        status: "ACCEPTED",
-        quoted_price: 100000,
-        request_sent_at: new Date().toISOString(),
-        expires_at: new Date().toISOString(),
-        responded_at: new Date().toISOString(),
-      };
-
-      mockSupabase.from.mockImplementation((table: string) => {
-        if (table === "bookings") {
-          return {
-            ...mockSupabase,
-            select: vi.fn().mockReturnThis(),
-            eq: vi.fn().mockReturnThis(),
-            update: vi.fn().mockReturnThis(),
-            single: vi.fn().mockResolvedValue({ data: mockUpdatedBooking, error: null }),
-          };
-        }
-        return mockSupabase;
-      });
-
-      const booking = await updateBookingStatus("booking-123", "ACCEPTED");
-
       expect(booking).not.toBeNull();
       expect(booking?.status).toBe("ACCEPTED");
     });
