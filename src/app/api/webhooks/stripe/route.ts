@@ -2,17 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { headers } from "next/headers";
 import type Stripe from "stripe";
 import { constructWebhookEvent, fromSmallestCurrencyUnit } from "@/services/stripe";
-import { getBookingById, updateBookingPaymentDetails } from "@/services/bookings";
+import { getBookingById } from "@/services/bookings";
 import {
-  createPayout,
   updatePayoutStatus,
   createRefundRecord,
-  processPenaltyRecovery,
   getRefundByBookingId,
   updateRefundRecord,
 } from "@/services/ledger";
-import { calculateSplitPayout } from "@/services/payments";
-import { createTransfer, stripe } from "@/services/stripe";
+import { stripe } from "@/services/stripe";
+import { processPaymentSuccess } from "@/services/payment-orchestrator";
 
 const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET;
 
@@ -108,115 +106,30 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
 /**
  * Handle payment_intent.succeeded
- * - Update booking status to PAID
- * - Create payout record
- * - Process penalty recovery from payout
- * - Create transfer to vendor (net of fees and penalties)
+ * Delegates to shared payment orchestrator.
  */
 async function handlePaymentIntentSucceeded(paymentIntent: Stripe.PaymentIntent) {
   const bookingId = paymentIntent.metadata?.booking_id;
-  
+
   if (!bookingId) {
     console.error("Payment intent missing booking_id in metadata");
     return;
   }
 
-  const booking = await getBookingById(bookingId);
-  if (!booking) {
-    console.error(`Booking not found: ${bookingId}`);
-    return;
-  }
-
-  // Check if already processed (idempotency)
-  if (booking.status === "PAID") {
-    console.log(`Booking ${bookingId} already marked as paid`);
-    return;
-  }
-
-  // Get amounts from metadata or calculate
-  const grossAmount = Number(paymentIntent.metadata?.gross_amount_inr ?? booking.finalPrice ?? booking.quotedPrice);
-  const platformFeePercent = Number(paymentIntent.metadata?.platform_fee_percent ?? 12);
-  
-  // Get vendor's Stripe Connect account from transfer_data
   const vendorConnectAccountId = paymentIntent.transfer_data?.destination as string | undefined;
-  
   if (!vendorConnectAccountId) {
     console.error(`No vendor Connect account for booking ${bookingId}`);
     return;
   }
 
-  // Calculate split
-  const breakdown = calculateSplitPayout(grossAmount, platformFeePercent, 0);
-  
-  // Calculate and process penalty recovery
-  const { totalRecovered, recoveryDetails } = await processPenaltyRecovery(
-    booking.vendorId,
-    breakdown.netPayout
-  );
-  
-  const finalNetPayout = breakdown.netPayout - totalRecovered;
-
-  // Update booking with payment details
-  await updateBookingPaymentDetails(bookingId, {
-    finalPrice: grossAmount,
-    platformFeeAmount: breakdown.platformFee,
-    vendorPayoutAmount: finalNetPayout,
-    status: "PAID",
-  });
-
-  // Create payout record
-  const payout = await createPayout({
-    vendorId: booking.vendorId,
+  await processPaymentSuccess({
     bookingId,
-    grossAmount,
-    platformFee: breakdown.platformFee,
-    penaltyDeduction: totalRecovered,
-    netPayout: finalNetPayout,
-    status: "PROCESSING",
+    gatewayPaymentId: paymentIntent.id,
+    gateway: "stripe",
+    grossAmountPaisa: paymentIntent.amount,
+    vendorAccountId: vendorConnectAccountId,
+    sourceTransactionId: paymentIntent.latest_charge as string | undefined,
   });
-
-  console.log(`Created payout ${payout.id} for booking ${bookingId}`);
-  console.log(`Penalty recovery: ₹${totalRecovered} from ${recoveryDetails.length} penalties`);
-
-  // Create transfer to vendor (net of fees and penalties)
-  // Note: The platform fee is automatically deducted by Stripe via application_fee_amount
-  // We only need to handle penalty recovery separately
-  if (finalNetPayout > 0) {
-    try {
-      const { generateIdempotencyKey, toSmallestCurrencyUnit } = await import("@/services/stripe");
-      const transferAmountPaisa = toSmallestCurrencyUnit(finalNetPayout);
-      
-      // Get the charge ID for source_transaction
-      const chargeId = paymentIntent.latest_charge as string | undefined;
-      
-      const transfer = await createTransfer({
-        amount: transferAmountPaisa,
-        destination: vendorConnectAccountId,
-        sourceTransaction: chargeId,
-        metadata: {
-          booking_id: bookingId,
-          payout_id: payout.id,
-          gross_amount_inr: String(grossAmount),
-          platform_fee_inr: String(breakdown.platformFee),
-          penalty_deduction_inr: String(totalRecovered),
-          net_payout_inr: String(finalNetPayout),
-        },
-        idempotencyKey: generateIdempotencyKey("transfer", bookingId, payout.id),
-      });
-
-      // Update payout with transfer ID
-      await updatePayoutStatus(payout.id, "PROCESSING", transfer.id);
-      
-      console.log(`Created transfer ${transfer.id} for payout ${payout.id}`);
-    } catch (error) {
-      console.error(`Failed to create transfer for payout ${payout.id}:`, error);
-      // Transfer failure will be handled by webhook
-    }
-  } else {
-    // No payout due (all went to penalties)
-    await updatePayoutStatus(payout.id, "COMPLETED");
-    console.log(`Payout ${payout.id} completed with zero transfer (full penalty recovery)`);
-  }
 }
 
 /**
