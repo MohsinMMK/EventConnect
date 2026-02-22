@@ -5,7 +5,6 @@ import { revalidatePath } from "next/cache";
 import { createBooking, transitionBookingStatus } from "@/services/bookings";
 import { getServerUser } from "@/lib/supabase/server";
 import { SERVICE_TYPES, BOOKING_STATUSES } from "@/lib/constants";
-import type { BookingStatus, ServiceType } from "@/types/domain";
 
 // Zod schemas for validation
 const createBookingSchema = z.object({
@@ -31,34 +30,6 @@ export type UpdateBookingStatusState = {
   success?: boolean;
   error?: string;
 };
-
-/**
- * Server Action to create a booking
- */
-export async function createBookingAction(
-  prevState: CreateBookingState,
-  formData: FormData
-): Promise<CreateBookingState> {
-  const user = await getServerUser();
-  if (!user) {
-    return { error: "Authentication required" };
-  }
-
-  // Parse input from FormData or direct object if matched
-  // For simplicity in this phase, we'll assume the client passes structured data 
-  // via a hidden input or we adapt the signature to take JSON if not using form action directly.
-  // However, standard Server Actions often take FormData. 
-  // Let's adapt to accept a plain object for easier client usage with useTransition.
-  // We'll create a separate wrapper if needed, but for now let's stick to the pattern 
-  // where the action receives the data directly.
-  
-  // NOTE: To use with useFormState, signature is (prevState, formData). 
-  // To use with useTransition, signature can be (data).
-  // We will define this to be used with useTransition for now as it gives more control 
-  // over the UI via Client Components.
-  
-  return { error: "Invalid usage. Use createBookingJsonAction for direct calls." };
-}
 
 /**
  * Direct Server Action for JSON input (compatible with useTransition)
@@ -91,7 +62,11 @@ export async function createBookingJsonAction(data: z.infer<typeof createBooking
     return { success: true, bookingId: booking.id };
   } catch (error) {
     console.error("Failed to create booking:", error);
-    return { error: error instanceof Error ? error.message : "Failed to create booking" };
+    const message = error instanceof Error ? error.message : "Failed to create booking";
+    if (message.includes("Duplicate booking") || message.includes("active booking already exists")) {
+      return { error: "You already have an active booking with this vendor for this event." };
+    }
+    return { error: message };
   }
 }
 
@@ -128,7 +103,11 @@ export async function updateBookingStatusAction(
 
     revalidatePath("/vendor/dashboard");
     revalidatePath(`/vendor/bookings/${bookingId}`);
-    
+    revalidatePath("/my-events");
+    if (result.booking?.eventId) {
+      revalidatePath(`/my-events/${result.booking.eventId}`);
+    }
+
     return { success: true };
   } catch (error) {
     console.error("Failed to update booking status:", error);
@@ -203,6 +182,10 @@ export async function submitBookingRequestAction(data: z.infer<typeof submitBook
 
   } catch (error) {
     console.error("Failed to submit booking request:", error);
-    return { error: error instanceof Error ? error.message : "Failed to process request" };
+    const message = error instanceof Error ? error.message : "Failed to process request";
+    if (message.includes("Duplicate booking") || message.includes("active booking already exists")) {
+      return { error: "You already have an active booking with this vendor for this event." };
+    }
+    return { error: message };
   }
 }
