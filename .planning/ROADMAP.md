@@ -21,7 +21,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 
 </details>
 
-- [ ] **Phase 2: Booking Engine** - Deterministic booking state machine with expiry enforcement and audit trail
+- [x] **Phase 2: Booking Engine** - Deterministic booking state machine with expiry enforcement and audit trail (completed 2026-02-22)
 - [ ] **Phase 3: Auth, RBAC, and Onboarding** - Real auth flows, role-based route protection, vendor onboarding
 - [ ] **Phase 4: Payments and Financial Ledger** - Stripe Connect payments, refund tiers, penalty ledger, payouts
 - [ ] **Phase 5: Messaging, Privacy, and Trust** - Realtime chat, contact masking, double-blind reviews
@@ -43,7 +43,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. A booking left unanswered for 12 hours automatically moves to EXPIRED
   4. Submitting a duplicate booking request for the same event+vendor is rejected with a clear message
   5. Two simultaneous updates to the same booking do not corrupt its state
-**Plans:** 1/2 plans executed
+**Plans:** 2/2 plans complete
 
 Plans:
 - [ ] 02-01-PLAN.md — DB hardening: duplicate detection, missing transitions, reliability decrements, system user, pg_cron
@@ -147,7 +147,7 @@ Phases execute in numeric order: 2 -> 2.1 -> 2.2 -> 3 -> ... -> 10
 |-------|----------------|--------|-----------|
 | 0. Technical Foundation | - | Complete | 2026-02-22 |
 | 1. Real Data Layer | - | Complete | 2026-02-22 |
-| 2. Booking Engine | 1/2 | In Progress|  |
+| 2. Booking Engine | 2/2 | Complete   | 2026-02-22 |
 | 3. Auth, RBAC, and Onboarding | 0/TBD | Not started | - |
 | 4. Payments and Financial Ledger | 0/TBD | Not started | - |
 | 5. Messaging, Privacy, and Trust | 0/TBD | Not started | - |

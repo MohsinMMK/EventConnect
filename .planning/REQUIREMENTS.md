@@ -7,8 +7,8 @@
 
 ### Booking Engine (BOOK)
 
-- [ ] **BOOK-01**: Booking status transitions are enforced server-side via state machine (PENDING → ACCEPTED/DECLINED/EXPIRED/CANCELLED, ACCEPTED → PAID/CANCELLED/DISPUTED, etc.)
-- [ ] **BOOK-02**: Invalid status transitions are blocked and return clear error messages
+- [x] **BOOK-01**: Booking status transitions are enforced server-side via state machine (PENDING → ACCEPTED/DECLINED/EXPIRED/CANCELLED, ACCEPTED → PAID/CANCELLED/DISPUTED, etc.)
+- [x] **BOOK-02**: Invalid status transitions are blocked and return clear error messages
 - [x] **BOOK-03**: Every status transition is logged in `booking_transition_logs` with actor, role, and timestamp
 - [x] **BOOK-04**: Vendor must respond within 12 hours or booking auto-expires via server-side cron
 - [x] **BOOK-05**: Booking submission is idempotent — duplicate requests for same event+vendor are rejected
@@ -129,8 +129,8 @@
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| BOOK-01 | Phase 2 | Pending |
-| BOOK-02 | Phase 2 | Pending |
+| BOOK-01 | Phase 2 | Complete |
+| BOOK-02 | Phase 2 | Complete |
 | BOOK-03 | Phase 2 | Complete |
 | BOOK-04 | Phase 2 | Complete |
 | BOOK-05 | Phase 2 | Complete |
