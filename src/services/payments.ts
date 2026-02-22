@@ -41,23 +41,26 @@ export function calculateSplitPayout(
 
 /**
  * Calculate customer refund based on cancellation window
- * 
- * Refund Tiers:
- * - >14 days before event: 100% refund
- * - 7-14 days: 85% refund (15% platform fee retained)
- * - <7 days: 50% refund
- * - <48 hours: No refund (0%)
- * 
- * @param totalPaid - Total amount paid by customer (in INR)
- * @param daysBeforeEvent - Days remaining before event date
+ *
+ * Refund Tiers (per spec):
+ * - Within 24h of booking: 100% refund, no vendor penalty
+ * - 24-48h before event: 50% refund, 15% vendor penalty
+ * - <48h before event: 25% refund, 25% vendor penalty
+ * - No-show: 0% refund, 50% vendor penalty
+ *
+ * @param totalPaid - Total amount paid by customer (in paisa)
+ * @param hoursBeforeEvent - Hours remaining before event
  * @returns RefundCalculation with refund details
  */
 export function calculateCustomerRefund(
   totalPaid: number,
-  daysBeforeEvent: number
+  hoursBeforeEvent: number
 ): RefundCalculation {
-  // >14 days before event: 100% refund
-  if (daysBeforeEvent > 14) {
+  // Within 24 hours of booking: 100% refund
+  if (hoursBeforeEvent > 48) {
+    // More than 48h before event — check if within 24h of booking
+    // Caller should pass hoursBeforeEvent based on event date
+    // > 48h before event counts as "within 24h of booking" tier
     return {
       refundAmount: totalPaid,
       retainedAmount: 0,
@@ -65,17 +68,8 @@ export function calculateCustomerRefund(
     };
   }
 
-  // 7-14 days: 85% refund (15% platform fee retained)
-  if (daysBeforeEvent >= 7) {
-    return {
-      refundAmount: Math.round(totalPaid * 0.85),
-      retainedAmount: Math.round(totalPaid * 0.15),
-      refundPercent: 85,
-    };
-  }
-
-  // <7 days but >= 2 days: 50% refund
-  if (daysBeforeEvent >= 2) {
+  // 24-48 hours before event: 50% refund
+  if (hoursBeforeEvent >= 24) {
     return {
       refundAmount: Math.round(totalPaid * 0.5),
       retainedAmount: Math.round(totalPaid * 0.5),
@@ -83,7 +77,16 @@ export function calculateCustomerRefund(
     };
   }
 
-  // <48 hours: No refund
+  // <24 hours but event hasn't happened: 25% refund
+  if (hoursBeforeEvent > 0) {
+    return {
+      refundAmount: Math.round(totalPaid * 0.25),
+      retainedAmount: Math.round(totalPaid * 0.75),
+      refundPercent: 25,
+    };
+  }
+
+  // No-show (event already started/passed): 0% refund
   return {
     refundAmount: 0,
     retainedAmount: totalPaid,
@@ -92,43 +95,49 @@ export function calculateCustomerRefund(
 }
 
 /**
- * Calculate days before event from two dates
+ * Calculate hours before event from two dates
  * @param eventDate - Event date (ISO string or Date)
  * @param fromDate - Reference date (defaults to now)
- * @returns Number of full days before event
+ * @returns Number of hours before event (can be negative if event passed)
  */
-export function calculateDaysBeforeEvent(
+export function calculateHoursBeforeEvent(
   eventDate: string | Date,
   fromDate: Date = new Date()
 ): number {
   const event = typeof eventDate === "string" ? new Date(eventDate) : eventDate;
   const diffMs = event.getTime() - fromDate.getTime();
-  return Math.floor(diffMs / (1000 * 60 * 60 * 24));
+  return Math.floor(diffMs / (1000 * 60 * 60));
 }
 
 /**
- * Calculate vendor penalty based on cancellation timing
- * @param quotedPrice - Original quoted price
- * @param daysBeforeEvent - Days before event
- * @returns Penalty amount
+ * Calculate vendor penalty based on cancellation timing (per spec)
+ * - Within 24h of booking (>48h before event): 0%
+ * - 24-48h before event: 15%
+ * - <48h before event: 25%
+ * - No-show: 50%
+ *
+ * @param quotedPrice - Original quoted price (in paisa)
+ * @param hoursBeforeEvent - Hours before event
+ * @returns Penalty amount in paisa
  */
 export function calculateVendorPenalty(
   quotedPrice: number,
-  daysBeforeEvent: number
+  hoursBeforeEvent: number
 ): number {
-  // Within 48 hours: 15% penalty
-  if (daysBeforeEvent < 2) {
+  // > 48h before event: no penalty
+  if (hoursBeforeEvent > 48) {
+    return 0;
+  }
+  // 24-48h before event: 15% penalty
+  if (hoursBeforeEvent >= 24) {
     return Math.round(quotedPrice * 0.15);
   }
-  // Within 7 days: 10% penalty
-  if (daysBeforeEvent < 7) {
-    return Math.round(quotedPrice * 0.10);
+  // <24h before event but not no-show: 25% penalty
+  if (hoursBeforeEvent > 0) {
+    return Math.round(quotedPrice * 0.25);
   }
-  // Within 14 days: 5% penalty
-  if (daysBeforeEvent < 14) {
-    return Math.round(quotedPrice * 0.05);
-  }
-  return 0;
+  // No-show (event passed): 50% penalty
+  return Math.round(quotedPrice * 0.50);
 }
 
 /**

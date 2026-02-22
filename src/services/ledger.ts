@@ -54,8 +54,18 @@ export async function createPenalty(params: {
   amount: number;
   reason?: string;
 }): Promise<PenaltyRow> {
+  // Enforce ₹50,000 debt cap
+  const MAX_VENDOR_DEBT = Number(process.env.MAX_VENDOR_DEBT_INR ?? 50000);
+  const currentDebt = await calculateOutstandingPenaltyAmount(params.vendorId);
+  if (currentDebt + params.amount > MAX_VENDOR_DEBT * 100) {
+    // Amount is in paisa, cap is in INR — convert cap to paisa
+    throw new Error(
+      `Vendor debt cap exceeded: outstanding ₹${(currentDebt / 100).toFixed(0)} + ₹${(params.amount / 100).toFixed(0)} > ₹${MAX_VENDOR_DEBT} limit`
+    );
+  }
+
   const supabase = await createSupabaseServerClient();
-  
+
   const insert: PenaltyInsert = {
     vendor_id: params.vendorId,
     booking_id: params.bookingId,

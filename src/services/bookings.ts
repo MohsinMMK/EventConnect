@@ -442,5 +442,7 @@ function toBookingEntity(row: Record<string, unknown>): BookingEntity {
     paidAt: row.paid_at as string | undefined,
     cancelledAt: row.cancelled_at as string | undefined,
     stripePaymentIntentId: row.stripe_payment_intent_id as string | undefined,
+    paymentGateway: row.payment_gateway as "razorpay" | "stripe" | undefined,
+    paymentGatewayOrderId: row.payment_gateway_order_id as string | undefined,
   };
 }

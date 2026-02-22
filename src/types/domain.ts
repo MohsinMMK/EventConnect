@@ -27,6 +27,7 @@ export interface VendorProfile {
   isVerified: boolean;
   isSuspended: boolean;
   stripeConnectAccountId?: string;
+  razorpayLinkedAccountId?: string;
   blockedDates: string[];
 }
 
@@ -60,6 +61,8 @@ export interface BookingEntity {
   paidAt?: string;
   cancelledAt?: string;
   stripePaymentIntentId?: string;
+  paymentGateway?: "razorpay" | "stripe";
+  paymentGatewayOrderId?: string;
   cancellationReason?: string;
 }
 
