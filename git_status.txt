@@ -1,0 +1,33 @@
+﻿ M src/app/(admin)/actions/resolve-dispute.ts
+ M src/app/(admin)/actions/suspend-vendor.ts
+ M src/app/(admin)/actions/verify-vendor.ts
+ M src/app/(admin)/actions/waive-penalty.ts
+ M src/app/(shared)/messages/[bookingId]/page.tsx
+ M src/app/admin/dashboard/page.tsx
+ M src/features/admin/vendors-management.tsx
+?? .claude/
+?? .planning/phases/02-booking-engine/2-RESEARCH.md
+?? .planning/phases/06-admin-operations/
+?? docs/ARCHIVE/
+?? docs/IMPLEMENTATION_GUIDE.md
+?? docs/NEXT_PHASE.md
+?? docs/plans/
+?? git_status.txt
+?? help.txt
+?? package-lock.json
+?? src/app/api/admin/
+?? src/app/api/bookings/
+?? src/app/api/messages/
+?? src/app/api/reviews/
+?? src/components/messaging/
+?? src/components/reviews/
+?? src/components/shared/contact-reveal-card.tsx
+?? src/components/ui/dialog.tsx
+?? src/components/ui/select.tsx
+?? src/features/admin/activity-log.tsx
+?? src/features/admin/booking-trends-chart.tsx
+?? src/features/admin/revenue-cards.tsx
+?? src/services/admin-audit-types.ts
+?? src/services/admin-audit.ts
+?? src/services/admin-metrics.ts
+?? supabase/migrations/20260224_admin_actions_table.sql

@@ -3,6 +3,8 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
+import { logAdminAction } from "@/services/admin-audit";
+import { headers } from "next/headers";
 
 interface WaivePenaltyInput {
   penaltyId: string;
@@ -11,13 +13,13 @@ interface WaivePenaltyInput {
 }
 
 export async function waivePenalty(input: WaivePenaltyInput) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const supabase = await createSupabaseServerClient();
 
   // Get penalty details
   const { data: penalty, error: penaltyError } = await supabase
     .from("penalties")
-    .select("*")
+    .select("*, vendor:vendor_id(business_name)")
     .eq("id", input.penaltyId)
     .single();
 
@@ -45,7 +47,7 @@ export async function waivePenalty(input: WaivePenaltyInput) {
     .update({
       status: newStatus,
       amount_recovered: newAmountRecovered,
-      waived_by: (await requireAdmin()).id,
+      waived_by: admin.id,
       waived_at: new Date().toISOString(),
       waive_reason: input.reason,
       updated_at: new Date().toISOString(),
@@ -58,6 +60,35 @@ export async function waivePenalty(input: WaivePenaltyInput) {
       success: false,
       error: "Failed to waive penalty",
     };
+  }
+
+  // Log admin action
+  const headersList = await headers();
+  const actionResult = await logAdminAction({
+    actionType: 'PENALTY_WAIVE',
+    targetEntityType: 'PENALTY',
+    targetEntityId: input.penaltyId,
+    actionSummary: `Waived ₹${waiveAmount} penalty for "${penalty.vendor?.business_name}": ${input.reason.substring(0, 80)}`,
+    metadata: {
+      reason: input.reason,
+      waivedAmount: waiveAmount,
+      remainingAmount: newAmountRecovered,
+      originalAmount: penalty.amount,
+      vendorName: penalty.vendor?.business_name,
+    },
+    ipAddress: headersList.get("x-forwarded-for") ?? undefined,
+    userAgent: headersList.get("user-agent") ?? undefined,
+  });
+
+  // Create detail record if full action logged
+  if (actionResult) {
+    await supabase.from("penalty_waiver_details").insert({
+      admin_action_id: actionResult.id,
+      penalty_id: input.penaltyId,
+      waived_amount: waiveAmount,
+      remaining_amount: newAmountRecovered,
+      waiver_reason: input.reason,
+    });
   }
 
   revalidatePath("/admin/dashboard");

@@ -67,7 +67,7 @@ export function VendorsManagement({ vendors }: VendorsManagementProps) {
           });
           break;
         case "UNSUSPEND":
-          response = await unsuspendVendor(actionVendor.id);
+          response = await unsuspendVendor(actionVendor.id, reason);
           break;
         case "VERIFY":
           response = await verifyVendor({

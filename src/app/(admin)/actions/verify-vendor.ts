@@ -1,7 +1,10 @@
 "use server";
 
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
+import { logAdminAction } from "@/services/admin-audit";
+import { headers } from "next/headers";
 
 export interface VerifyVendorInput {
   vendorId: string;
@@ -37,31 +40,55 @@ export async function verifyVendor(input: VerifyVendorInput): Promise<VendorVeri
       };
     }
 
-    // In production, this would:
-    // 1. Update vendor_profiles set is_verified = input.verified
-    // 2. If verifying, set verified_at = now() and verified_by = admin.id
-    // 3. If rejecting, store rejection reason
-    // 4. Send notification to vendor
-    // 5. Log admin action to audit trail
+    const supabase = await createSupabaseServerClient();
+
+    // Get current vendor state for audit
+    const { data: vendor } = await supabase
+      .from("vendor_profiles")
+      .select("business_name, is_verified")
+      .eq("id", input.vendorId)
+      .single();
 
     const verifiedAt = new Date().toISOString();
 
+    // Update vendor verification status
+    const { error } = await supabase
+      .from("vendor_profiles")
+      .update({
+        is_verified: input.verified,
+        verified_at: input.verified ? verifiedAt : null,
+        verified_by: input.verified ? admin.id : null,
+        verification_notes: input.verificationNotes || null,
+        updated_at: verifiedAt,
+      })
+      .eq("id", input.vendorId);
+
+    if (error) {
+      console.error("Error updating vendor verification:", error);
+      return {
+        success: false,
+        error: "Failed to update vendor verification status",
+      };
+    }
+
     // Log admin action
-    const adminAction = {
-      id: `action-${Date.now()}`,
-      adminId: admin.id,
-      actionType: input.verified ? "VENDOR_VERIFICATION" : "VENDOR_REJECTION" as const,
-      targetEntityType: "VENDOR" as const,
+    const headersList = await headers();
+    await logAdminAction({
+      actionType: input.verified ? 'VENDOR_VERIFY' : 'VENDOR_REJECT',
+      targetEntityType: 'VENDOR',
       targetEntityId: input.vendorId,
-      reason: input.reason,
+      actionSummary: `${input.verified ? 'Verified' : 'Rejected'} vendor "${vendor?.business_name}": ${input.reason.substring(0, 100)}`,
       metadata: {
+        reason: input.reason,
         verificationNotes: input.verificationNotes,
         notifyVendor: input.notifyVendor,
+        previousState: vendor?.is_verified ? 'VERIFIED' : 'UNVERIFIED',
+        newState: input.verified ? 'VERIFIED' : 'REJECTED',
+        vendorName: vendor?.business_name,
       },
-      createdAt: verifiedAt,
-    };
-
-    console.log("Admin action logged:", adminAction);
+      ipAddress: headersList.get("x-forwarded-for") ?? undefined,
+      userAgent: headersList.get("user-agent") ?? undefined,
+    });
 
     // Revalidate admin paths
     revalidatePath(`/admin/vendors/${input.vendorId}`);

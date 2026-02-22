@@ -3,6 +3,8 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
+import { logAdminAction } from "@/services/admin-audit";
+import { headers } from "next/headers";
 
 interface ResolveDisputeInput {
   bookingId: string;
@@ -19,7 +21,7 @@ export async function resolveDispute(input: ResolveDisputeInput) {
   // Verify booking is in DISPUTED status
   const { data: booking, error: bookingError } = await supabase
     .from("bookings")
-    .select("*")
+    .select("*, customer:customer_id(full_name), vendor:vendor_id(business_name)")
     .eq("id", input.bookingId)
     .eq("status", "DISPUTED")
     .single();
@@ -71,7 +73,39 @@ export async function resolveDispute(input: ResolveDisputeInput) {
     }
   }
 
+  // Log admin action
+  const headersList = await headers();
+  const actionResult = await logAdminAction({
+    actionType: 'DISPUTE_RESOLVE',
+    targetEntityType: 'DISPUTE',
+    targetEntityId: input.bookingId,
+    actionSummary: `Resolved dispute for "${booking.vendor?.business_name}" (${input.resolution}): ${input.notes.substring(0, 60)}`,
+    metadata: {
+      resolution: input.resolution,
+      customerRefundAmount: input.customerRefundAmount,
+      vendorPayoutAmount: input.vendorPayoutAmount,
+      notes: input.notes,
+      vendorName: booking.vendor?.business_name,
+      customerName: booking.customer?.full_name,
+    },
+    ipAddress: headersList.get("x-forwarded-for") ?? undefined,
+    userAgent: headersList.get("user-agent") ?? undefined,
+  });
+
+  // Create detail record
+  if (actionResult) {
+    await supabase.from("dispute_resolution_details").insert({
+      admin_action_id: actionResult.id,
+      booking_id: input.bookingId,
+      resolution_type: input.resolution,
+      customer_refund_amount: input.customerRefundAmount,
+      vendor_payout_amount: input.vendorPayoutAmount,
+      admin_notes: input.notes,
+    });
+  }
+
   revalidatePath("/admin/disputes");
+  revalidatePath("/admin/dashboard");
 
   return {
     success: true,

@@ -2,12 +2,16 @@ import { AdminMetricsCards } from "@/features/admin/admin-metrics-cards";
 import { BookingsTable } from "@/features/admin/bookings-table";
 import { RecentActivity } from "@/features/admin/recent-activity";
 import { VendorsManagement } from "@/features/admin/vendors-management";
+import { RevenueCards } from "@/features/admin/revenue-cards";
+import { BookingTrendsChart } from "@/features/admin/booking-trends-chart";
+import { ActivityLog } from "@/features/admin/activity-log";
 import {
   getAdminMetrics,
   getBookingsWithDetails,
-  getAdminActions,
   getVendorsForAdmin,
 } from "@/services/admin";
+import { getAdminActions } from "@/services/admin-audit";
+import { getRevenueMetrics } from "@/services/admin-metrics";
 import { requireAdmin } from "@/lib/supabase/server";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { redirect } from "next/navigation";
@@ -21,11 +25,12 @@ export default async function AdminDashboardPage() {
   }
 
   // Fetch all admin data
-  const [metrics, bookings, actions, vendors] = await Promise.all([
+  const [metrics, bookings, actionsResult, vendors, revenue] = await Promise.all([
     getAdminMetrics(),
     getBookingsWithDetails(),
-    getAdminActions(),
+    getAdminActions({}, { page: 1, pageSize: 10 }),
     getVendorsForAdmin(),
+    getRevenueMetrics(),
   ]);
 
   return (
@@ -39,7 +44,13 @@ export default async function AdminDashboardPage() {
         </p>
       </div>
 
-      {/* Metrics Cards */}
+      {/* Revenue Metrics */}
+      <RevenueCards metrics={revenue} />
+
+      {/* Booking Trends */}
+      <BookingTrendsChart trends={revenue.bookingTrends} />
+
+      {/* Original Metrics Cards */}
       <AdminMetricsCards metrics={metrics} />
 
       {/* Tabs for different sections */}
@@ -59,7 +70,14 @@ export default async function AdminDashboardPage() {
         </TabsContent>
 
         <TabsContent value="activity" className="space-y-4">
-          <RecentActivity actions={actions} />
+          <ActivityLog
+            actions={actionsResult.actions}
+            total={actionsResult.totalCount}
+            page={actionsResult.page}
+            totalPages={actionsResult.totalPages}
+            onFilterChange={() => {}}
+            onPageChange={() => {}}
+          />
         </TabsContent>
       </Tabs>
     </section>

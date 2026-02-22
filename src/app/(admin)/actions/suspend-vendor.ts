@@ -3,6 +3,8 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
+import { logAdminAction } from "@/services/admin-audit";
+import { headers } from "next/headers";
 
 interface SuspendVendorInput {
   vendorId: string;
@@ -11,8 +13,15 @@ interface SuspendVendorInput {
 }
 
 export async function suspendVendor(input: SuspendVendorInput) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const supabase = await createSupabaseServerClient();
+
+  // Get current state for audit
+  const { data: vendor } = await supabase
+    .from("vendor_profiles")
+    .select("business_name, is_suspended")
+    .eq("id", input.vendorId)
+    .single();
 
   const { error } = await supabase
     .from("vendor_profiles")
@@ -33,6 +42,24 @@ export async function suspendVendor(input: SuspendVendorInput) {
     };
   }
 
+  // Log admin action
+  const headersList = await headers();
+  await logAdminAction({
+    actionType: 'VENDOR_SUSPEND',
+    targetEntityType: 'VENDOR',
+    targetEntityId: input.vendorId,
+    actionSummary: `Suspended vendor "${vendor?.business_name}"${input.duration === 'PERMANENT' ? ' permanently' : ''}: ${input.reason.substring(0, 100)}`,
+    metadata: {
+      reason: input.reason,
+      duration: input.duration || 'TEMPORARY',
+      previousState: vendor?.is_suspended ? 'SUSPENDED' : 'ACTIVE',
+      newState: 'SUSPENDED',
+      vendorName: vendor?.business_name,
+    },
+    ipAddress: headersList.get("x-forwarded-for") ?? undefined,
+    userAgent: headersList.get("user-agent") ?? undefined,
+  });
+
   revalidatePath("/admin/dashboard");
   revalidatePath("/explore");
 
@@ -42,9 +69,15 @@ export async function suspendVendor(input: SuspendVendorInput) {
   };
 }
 
-export async function unsuspendVendor(vendorId: string) {
-  await requireAdmin();
+export async function unsuspendVendor(vendorId: string, reason: string) {
+  const admin = await requireAdmin();
   const supabase = await createSupabaseServerClient();
+
+  const { data: vendor } = await supabase
+    .from("vendor_profiles")
+    .select("business_name, is_suspended")
+    .eq("id", vendorId)
+    .single();
 
   const { error } = await supabase
     .from("vendor_profiles")
@@ -64,6 +97,22 @@ export async function unsuspendVendor(vendorId: string) {
       error: "Failed to unsuspend vendor",
     };
   }
+
+  const headersList = await headers();
+  await logAdminAction({
+    actionType: 'VENDOR_UNSUSPEND',
+    targetEntityType: 'VENDOR',
+    targetEntityId: vendorId,
+    actionSummary: `Unsuspended vendor "${vendor?.business_name}": ${reason.substring(0, 100)}`,
+    metadata: {
+      reason,
+      previousState: 'SUSPENDED',
+      newState: 'ACTIVE',
+      vendorName: vendor?.business_name,
+    },
+    ipAddress: headersList.get("x-forwarded-for") ?? undefined,
+    userAgent: headersList.get("user-agent") ?? undefined,
+  });
 
   revalidatePath("/admin/dashboard");
   revalidatePath("/explore");
