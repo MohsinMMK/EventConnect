@@ -43,7 +43,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. A booking left unanswered for 12 hours automatically moves to EXPIRED
   4. Submitting a duplicate booking request for the same event+vendor is rejected with a clear message
   5. Two simultaneous updates to the same booking do not corrupt its state
-**Plans:** 2 plans
+**Plans:** 1/2 plans executed
 
 Plans:
 - [ ] 02-01-PLAN.md — DB hardening: duplicate detection, missing transitions, reliability decrements, system user, pg_cron
@@ -147,7 +147,7 @@ Phases execute in numeric order: 2 -> 2.1 -> 2.2 -> 3 -> ... -> 10
 |-------|----------------|--------|-----------|
 | 0. Technical Foundation | - | Complete | 2026-02-22 |
 | 1. Real Data Layer | - | Complete | 2026-02-22 |
-| 2. Booking Engine | 0/TBD | Not started | - |
+| 2. Booking Engine | 1/2 | In Progress|  |
 | 3. Auth, RBAC, and Onboarding | 0/TBD | Not started | - |
 | 4. Payments and Financial Ledger | 0/TBD | Not started | - |
 | 5. Messaging, Privacy, and Trust | 0/TBD | Not started | - |

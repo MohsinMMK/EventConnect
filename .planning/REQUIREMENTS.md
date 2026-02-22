@@ -9,11 +9,11 @@
 
 - [ ] **BOOK-01**: Booking status transitions are enforced server-side via state machine (PENDING → ACCEPTED/DECLINED/EXPIRED/CANCELLED, ACCEPTED → PAID/CANCELLED/DISPUTED, etc.)
 - [ ] **BOOK-02**: Invalid status transitions are blocked and return clear error messages
-- [ ] **BOOK-03**: Every status transition is logged in `booking_transition_logs` with actor, role, and timestamp
-- [ ] **BOOK-04**: Vendor must respond within 12 hours or booking auto-expires via server-side cron
-- [ ] **BOOK-05**: Booking submission is idempotent — duplicate requests for same event+vendor are rejected
-- [ ] **BOOK-06**: Optimistic locking prevents race conditions on concurrent booking updates
-- [ ] **BOOK-07**: Vendor reliability score decrements on declined/expired/cancelled bookings
+- [x] **BOOK-03**: Every status transition is logged in `booking_transition_logs` with actor, role, and timestamp
+- [x] **BOOK-04**: Vendor must respond within 12 hours or booking auto-expires via server-side cron
+- [x] **BOOK-05**: Booking submission is idempotent — duplicate requests for same event+vendor are rejected
+- [x] **BOOK-06**: Optimistic locking prevents race conditions on concurrent booking updates
+- [x] **BOOK-07**: Vendor reliability score decrements on declined/expired/cancelled bookings
 
 ### Authentication (AUTH)
 
@@ -131,11 +131,11 @@
 |-------------|-------|--------|
 | BOOK-01 | Phase 2 | Pending |
 | BOOK-02 | Phase 2 | Pending |
-| BOOK-03 | Phase 2 | Pending |
-| BOOK-04 | Phase 2 | Pending |
-| BOOK-05 | Phase 2 | Pending |
-| BOOK-06 | Phase 2 | Pending |
-| BOOK-07 | Phase 2 | Pending |
+| BOOK-03 | Phase 2 | Complete |
+| BOOK-04 | Phase 2 | Complete |
+| BOOK-05 | Phase 2 | Complete |
+| BOOK-06 | Phase 2 | Complete |
+| BOOK-07 | Phase 2 | Complete |
 | AUTH-01 | Phase 3 | Pending |
 | AUTH-02 | Phase 3 | Pending |
 | AUTH-03 | Phase 3 | Pending |
