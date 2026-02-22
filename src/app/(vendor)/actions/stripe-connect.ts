@@ -3,9 +3,10 @@
 import { z } from "zod";
 import { createConnectAccount, createAccountLink, retrieveConnectAccount } from "@/services/stripe";
 import { updateVendorStripeAccountId, getVendorByUserId } from "@/services/vendors";
+import { requireVendor } from "@/lib/supabase/server";
 
 const onboardingSchema = z.object({
-  userId: z.string().uuid(),
+  // userId is no longer needed as we get it from session
   email: z.string().email(),
   businessName: z.string().min(2),
   businessType: z.enum(["individual", "company"]),
@@ -34,33 +35,36 @@ export async function initiateConnectOnboarding(input: unknown): Promise<Connect
       };
     }
 
-    const { userId, email, businessName, businessType, refreshUrl, returnUrl } = parsed.data;
+    const { email, businessName, businessType, refreshUrl, returnUrl } = parsed.data;
 
-    // Get vendor profile
-    const vendor = await getVendorByUserId(userId);
-    if (!vendor) {
+    // Get authorized vendor from session (returns users row)
+    const user = await requireVendor();
+
+    // Fetch actual vendor profile with stripe_connect_account_id
+    const vendorProfile = await getVendorByUserId(user.id);
+    if (!vendorProfile) {
       return { success: false, error: "Vendor profile not found" };
     }
 
     // Check if vendor already has a Connect account
-    if (vendor.stripeConnectAccountId) {
+    if (vendorProfile.stripeConnectAccountId) {
       // Check if onboarding is complete
-      const account = await retrieveConnectAccount(vendor.stripeConnectAccountId);
-      
+      const account = await retrieveConnectAccount(vendorProfile.stripeConnectAccountId);
+
       if (account.charges_enabled && account.payouts_enabled) {
         return {
           success: true,
-          accountId: vendor.stripeConnectAccountId,
+          accountId: vendorProfile.stripeConnectAccountId,
           isOnboardingComplete: true,
         };
       }
 
       // Onboarding not complete, create new account link
-      const accountLink = await createAccountLink(vendor.stripeConnectAccountId, refreshUrl, returnUrl);
-      
+      const accountLink = await createAccountLink(vendorProfile.stripeConnectAccountId, refreshUrl, returnUrl);
+
       return {
         success: true,
-        accountId: vendor.stripeConnectAccountId,
+        accountId: vendorProfile.stripeConnectAccountId,
         onboardingUrl: accountLink.url,
         isOnboardingComplete: false,
       };
@@ -74,7 +78,7 @@ export async function initiateConnectOnboarding(input: unknown): Promise<Connect
     });
 
     // Store account ID in vendor profile
-    await updateVendorStripeAccountId(vendor.id, account.id);
+    await updateVendorStripeAccountId(vendorProfile.id, account.id);
 
     // Create onboarding link
     const accountLink = await createAccountLink(account.id, refreshUrl, returnUrl);

@@ -2,8 +2,8 @@
 
 **Visual and textual dependency map for all 10 implementation phases.**
 
-> Last updated: February 18, 2026  
-> Version: 1.0.0
+> Last updated: February 22, 2026
+> Version: 1.1.0
 
 ---
 
@@ -31,23 +31,23 @@
 ### Dependency Summary
 
 ```
-Phase 1 (Data)
-├── Hard ──▶ Phase 2 (Booking)
-├── Hard ──▶ Phase 3 (Auth)
+Phase 1 (Data) ✅ COMPLETED
+├── Hard ──▶ Phase 2 (Booking) ✅ SATISFIED
+├── Hard ──▶ Phase 3 (Auth) ✅ SATISFIED
 ├── Hard ──▶ Phase 5 (Messaging)
 ├── Hard ──▶ Phase 6 (Admin)
 ├── Data ═══▶ Phase 4 (Payments)
 └── Data ═══▶ Phase 7-10 (Non-functional)
 
-Phase 2 (Booking)
-├── Hard ──▶ Phase 4 (Payments)
+Phase 2 (Booking) ✅ COMPLETED
+├── Hard ──▶ Phase 4 (Payments) ✅ SATISFIED
 ├── Soft - -▶ Phase 5 (Messaging)
 └── Hard ──▶ Phase 6 (Admin - disputes)
 
-Phase 3 (Auth)
-├── Hard ──▶ Phase 4 (Payments)
-├── Hard ──▶ Phase 5 (Messaging)
-└── Hard ──▶ Phase 6 (Admin)
+Phase 3 (Auth) ✅ COMPLETED
+├── Hard ──▶ Phase 4 (Payments) ✅ SATISFIED
+├── Hard ──▶ Phase 5 (Messaging) ✅ SATISFIED
+└── Hard ──▶ Phase 6 (Admin) ✅ SATISFIED
 
 Phase 4 (Payments)
 └── Hard ──▶ Phase 6 (Admin - dispute resolution)
@@ -239,25 +239,35 @@ Database Schema (Phase 1)
 
 ---
 
-### Phase 3: Authentication
+### Phase 3: Authentication ✅ COMPLETED (February 22, 2026)
 
-| Dependency On | Type | Reason | Interface |
-|--------------|------|--------|-----------|
-| Phase 1 (Data) | Hard | Needs users table | `UserProfile` |
+| Dependency On | Type | Reason | Interface | Status |
+|--------------|------|--------|-----------|--------|
+| Phase 1 (Data) | Hard | Needs users table | `UserProfile` | ✅ Satisfied |
 
 **Blocks**:
 
-| Phase | Type | What They Need |
-|-------|------|----------------|
-| Phase 2 (Booking) | Soft | User context for booking actions | `actorId`, `actorRole` |
-| Phase 4 (Payments) | Hard | Authenticated user for Stripe Connect | Auth session |
-| Phase 5 (Messaging) | Hard | Sender identity, contact reveal | User identity |
-| Phase 6 (Admin) | Hard | Admin role verification | Role checks |
+| Phase | Type | What They Need | Status |
+|-------|------|----------------|--------|
+| Phase 2 (Booking) | Soft | User context for booking actions | ✅ Delivered (`requireCustomer()`, `requireVendor()`) |
+| Phase 4 (Payments) | Hard | Authenticated user for Stripe Connect | ✅ Delivered (auth session + vendor profile lookup) |
+| Phase 5 (Messaging) | Hard | Sender identity, contact reveal | ✅ Delivered (auth guards) |
+| Phase 6 (Admin) | Hard | Admin role verification | ✅ Delivered (`requireAdmin()` + middleware RBAC) |
+
+**What Was Delivered**:
+- Middleware route protection with exact `/` match (fixes RBAC bypass)
+- `requireCustomer()`, `requireVendor()`, `requireAdmin()` auth guards
+- Role-based post-login redirect (VENDOR/CUSTOMER/ADMIN)
+- Auth callback route for email confirmation and password reset
+- Vendor onboarding enforcement (KYC upload, Stripe Connect with real email)
+- Suspended vendor booking rejection
+- Sign out button in AppHeader
 
 **Integration Points**:
-- `src/middleware.ts` - Route protection
-- `src/app/providers.tsx` - Auth context
-- Server actions - `createServerSupabaseClient()`
+- `src/middleware.ts` - Route protection (fixed: exact `/` match)
+- `src/app/auth/callback/route.ts` - Auth code exchange
+- `src/lib/supabase/server.ts` - `requireAuth()`, `requireCustomer()`, `requireVendor()`, `requireAdmin()`
+- Server actions - `createSupabaseServerClient()`
 
 ---
 

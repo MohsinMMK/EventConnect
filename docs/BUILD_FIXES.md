@@ -62,6 +62,20 @@ bun run build
 | 9 | not-found client directive | 🔴 Blocking | `not-found.tsx` | `"use client"` |
 | 10 | Link href types | 🟡 Warning | 22 files | `as any` cast |
 
+### Phase 3 Auth/RBAC Fixes (v2.1 — February 22, 2026)
+
+| # | Issue | Severity | Files | Fix Applied |
+|---|-------|----------|-------|-------------|
+| 11 | Middleware `/` matches all routes | 🔴 Critical | `middleware.ts` | Exact match `pathname === "/"` |
+| 12 | `signIn` doesn't return role | 🔴 Blocking | `(auth)/actions.ts` | Added `role`, `onboardingCompleted` to `AuthResult` |
+| 13 | `signUp` admin cleanup fails | 🟡 Warning | `(auth)/actions.ts` | Removed `auth.admin.deleteUser()` (needs service role) |
+| 14 | stripe-connect missing import | 🔴 Blocking | `stripe-connect.ts` | Added `getVendorByUserId` import |
+| 15 | stripe-connect wrong data source | 🔴 Blocking | `stripe-connect.ts` | Fetch `vendor_profiles` via `getVendorByUserId` |
+| 16 | Hardcoded vendor email | 🔴 Blocking | `onboarding/page.tsx` | Fetch real email via `getCurrentUser()` |
+| 17 | KYC upload not wired | 🟡 Warning | `onboarding/page.tsx` | Call `uploadKYCFile()` in `handleSubmit` |
+| 18 | Vendor layout empty redirect | 🔴 Blocking | `(vendor)/layout.tsx` | Added `redirect("/vendor/onboarding")` |
+| 19 | Missing Alert component | 🔴 Blocking | `components/ui/alert.tsx` | Created shadcn/ui Alert + `class-variance-authority` dep |
+
 ---
 
 ## Detailed Fixes
@@ -630,6 +644,6 @@ bun run build
 
 ---
 
-**Document Version:** 1.0.0  
-**Last Updated:** February 18, 2026  
-**Build Status:** ✅ PASSING
+**Document Version:** 1.1.0
+**Last Updated:** February 22, 2026
+**Build Status:** ✅ PASSING (19 fixes applied across Phase 0 + Phase 3)

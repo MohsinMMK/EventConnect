@@ -245,15 +245,22 @@ This document summarizes the Phase 1 implementation which replaced all mock-back
    - Mapping functions ensure type safety between DB and domain
    - Proper error handling with typed errors
 
+## Final Fixes (February 22, 2026)
+
+Two remaining hardcoded customer IDs were replaced with authenticated user lookups:
+
+1. **`src/app/(customer)/my-events/page.tsx`** — Added `requireCustomer()` auth guard, replaced `listEventsByCustomer("customer-1")` with `listEventsByCustomer(user.id)`, added redirect to `/login` for unauthenticated users.
+2. **`src/app/(customer)/actions/submit-request.ts`** — Added `requireCustomer()` auth guard, replaced `customerId: "customer-1"` with `customerId: user.id`, added early return with error message for unauthenticated users.
+
+With these fixes, **Phase 1 is fully complete** — zero hardcoded IDs remain in production code.
+
 ## Remaining Issues (Out of Scope for Phase 1)
 
 The following issues exist in the codebase but are related to other features/components:
 
-1. **ESLint errors** in existing components (bookings-table.tsx, explore page, etc.)
-2. **TypeScript errors** in existing files (web-vitals.ts, notifications.ts, etc.)
-3. **Build errors** related to client components exporting metadata
-4. **Missing edge functions** wiring (defined in scope but not implemented)
-5. **Test files** still reference old mock data patterns
+1. **Pre-existing TypeScript errors** in test files (strict-mode narrowing issues)
+2. **Missing edge functions** wiring (defined in scope but not implemented)
+3. **`admin.ts` `getAdminActions()`** returns empty array — `admin_actions` table not yet created
 
 These issues don't affect the core Phase 1 goal of replacing mock data with real Supabase services.
 

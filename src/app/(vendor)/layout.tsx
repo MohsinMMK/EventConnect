@@ -14,11 +14,10 @@ export default async function VendorLayout({
     redirect("/unauthorized");
   }
 
-  // Check if vendor has completed onboarding
+  // Check if vendor has completed onboarding — redirect to onboarding if incomplete
   const { profile } = user;
   if (!profile?.onboarding_completed && !profile?.onboarding_skipped) {
-    // Only allow access to onboarding page
-    // The middleware will handle this redirect too, but this is a safety net
+    redirect("/vendor/onboarding");
   }
 
   return (

@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { EventStackCard } from "@/components/shared/event-stack-card";
 import { getVendorsByIds } from "@/services/vendors";
 import { listBookingsForEvent } from "@/services/bookings";
 import { listEventsByCustomer } from "@/services/events";
 import { generatePageMetadata } from "@/lib/seo";
+import { requireCustomer } from "@/lib/supabase/server";
 
 export const metadata: Metadata = generatePageMetadata({
   title: "My Events",
@@ -14,7 +16,10 @@ export const metadata: Metadata = generatePageMetadata({
 });
 
 export default async function MyEventsPage() {
-  const events = await listEventsByCustomer("customer-1");
+  const user = await requireCustomer();
+  if (!user) redirect("/login");
+
+  const events = await listEventsByCustomer(user.id);
 
   return (
     <section className="space-y-4" aria-label="My events">

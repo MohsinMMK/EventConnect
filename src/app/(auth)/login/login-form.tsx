@@ -31,8 +31,19 @@ export function LoginForm() {
 
       if (result.success) {
         toast.success("Signed in successfully");
+        let destination = redirectTo || "/";
+        if (destination === "/") {
+          // Role-based default redirect
+          if (result.role === "VENDOR") {
+            destination = result.onboardingCompleted ? "/vendor/dashboard" : "/vendor/onboarding";
+          } else if (result.role === "ADMIN") {
+            destination = "/admin/dashboard";
+          } else {
+            destination = "/explore";
+          }
+        }
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        router.push((redirectTo || "/") as any);
+        router.push(destination as any);
         router.refresh();
       } else {
         toast.error(result.error || "Failed to sign in");

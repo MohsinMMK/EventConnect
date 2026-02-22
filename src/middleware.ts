@@ -40,7 +40,7 @@ export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Allow public routes
-  if (PUBLIC_ROUTES.some((route) => pathname.startsWith(route))) {
+  if (pathname === "/" || PUBLIC_ROUTES.slice(1).some((route) => pathname.startsWith(route))) {
     return supabaseResponse;
   }
 

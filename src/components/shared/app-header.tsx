@@ -5,6 +5,7 @@ import {
   CalendarClock,
   HandCoins,
   LayoutTemplate,
+  LogOut,
   MessageCircleMore,
   Search,
   Shield,
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 import { NotificationCenter } from "./notification-center";
 import { VisuallyHidden } from "./visually-hidden";
+import { signOut } from "@/app/(auth)/actions";
 
 const navGroups = [
   {
@@ -69,6 +71,14 @@ export function AppHeader() {
               <MessageCircleMore className="size-4" aria-hidden="true" />
               <span className="hidden sm:inline">Messages</span>
             </Link>
+            <button
+              onClick={() => signOut()}
+              className="inline-flex items-center gap-2 rounded-full border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 transition hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+              aria-label="Sign out"
+            >
+              <LogOut className="size-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Sign Out</span>
+            </button>
           </div>
         </div>
 

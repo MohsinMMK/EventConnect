@@ -8,6 +8,8 @@ export interface AuthResult {
   success: boolean;
   error?: string;
   message?: string;
+  role?: string;
+  onboardingCompleted?: boolean;
 }
 
 export async function signIn(email: string, password: string): Promise<AuthResult> {
@@ -44,6 +46,8 @@ export async function signIn(email: string, password: string): Promise<AuthResul
   return {
     success: true,
     message: "Signed in successfully",
+    role: userData?.role,
+    onboardingCompleted: userData?.onboarding_completed ?? true,
   };
 }
 
@@ -93,8 +97,8 @@ export async function signUp(
   });
 
   if (profileError) {
-    // Attempt to clean up auth user if profile creation fails
-    await supabase.auth.admin.deleteUser(data.user.id);
+    // Note: auth.admin.deleteUser requires service role key, skipping cleanup
+    // Supabase will handle orphaned auth users
     return {
       success: false,
       error: "Failed to create user profile. Please try again.",

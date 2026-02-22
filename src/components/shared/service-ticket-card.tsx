@@ -12,6 +12,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import type { BookingEntity } from "@/types/domain";
 import { calculateCustomerRefund } from "@/services/payments";
 import { formatCurrencyInr } from "@/lib/utils";
+import { PaymentButton } from "@/components/shared/payment-button";
 
 interface ServiceTicketCardProps {
   booking: BookingEntity;
@@ -64,6 +65,12 @@ export function ServiceTicketCard({ booking, vendorName, eventName }: ServiceTic
           </div>
 
           <div className="flex gap-2">
+            {booking.status === "ACCEPTED" && (
+              <PaymentButton 
+                bookingId={booking.id}
+                amount={booking.finalPrice ?? booking.quotedPrice}
+              />
+            )}
             <Link
               href={`/messages/${booking.id}`}
               className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-zinc-300 bg-white/70 px-3 text-xs font-medium text-zinc-900 transition hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
