@@ -1,22 +1,22 @@
 # Implementation Phases (Reality-Based)
 
-Last updated: February 18, 2026  
-Version: 2.0.0
+Last updated: February 22, 2026
+Version: 3.0.0
 
 ## Current State Audit (Codebase-Verified)
 
-Status: **Phase 0 Complete - Build System Validated**
+Status: **Phase 2 Complete - Booking Engine Hardened**
 
-- ✅ UI flows exist for customer, vendor, admin, and messaging routes
-- ✅ Most business logic is mock-backed via `src/lib/mock-data.ts`
-- ✅ Server actions are mostly non-persistent and return simulated responses
-- ✅ Supabase SQL schema and edge function skeletons exist but are not wired to live app mutations
-- ✅ Payments are calculator-level only; no live Stripe intents/transfers/refunds
-- ✅ Messaging UI is local state only; realtime and persistence are not wired
-- ✅ Dependency baseline was refreshed to latest compatible versions (Next.js 16.1.x, React 19.2.x, Tailwind 4.1.x, `@supabase/ssr` 0.8.x, ESLint 9.x)
+- ✅ All services are Supabase-backed with zero mock data dependencies
+- ✅ All server actions use real DB with proper auth guards
+- ✅ All page data fetching goes through typed service layers to Supabase
+- ✅ Repository utility layer with consistent error handling patterns
+- ✅ RLS policies enforced on all tables
+- ✅ Database schema fully defined across 5 migration files
+- ✅ Dependency baseline: Next.js 16.1.x, React 19.2.x, Tailwind 4.1.x, `@supabase/ssr` 0.8.x, ESLint 9.x
 - ✅ **Quality gates pass** (`lint`, `typecheck`, `build`) with TypeScript 5.9 strict mode
 - ✅ **Build system validated** - Production build succeeds with Turbopack
-- ⚠️ Automated tests are not present
+- ⚠️ Test files have pre-existing strict-mode type errors (non-blocking for production)
 - ⚠️ Middleware deprecation warning (non-blocking)
 
 ### Build System Achievements
@@ -34,52 +34,109 @@ The following TypeScript strict mode and Next.js 16 compatibility issues have be
 | Duplicate Imports | `tests/utils.ts` | Consolidated |
 | Stripe API Version | `stripe.ts` | Updated to `2026-01-28.clover` |
 
-## Completed Phase
+## Completed Phases
 
 ### Phase 0 - Technical Foundation
 
-Status: Completed
+Status: **Completed**
 
 - Next.js 16 App Router structure with role-segmented routes.
 - Type-safe domain contracts and validation schema foundations.
 - Tailwind/shadcn-style UI primitives and shared component patterns.
 - Bun-based development workflow and reproducible build pipeline.
 
-## Remaining and New Development Phases
-
 ### Phase 1 - Real Data Layer and Repository Integration
 
-Status: Not started
+Status: **Completed** (February 22, 2026)
 
 Goals:
-- Replace all mock-backed services with Supabase-backed repository/services.
-- Enforce RLS-safe reads/writes through server-side boundaries.
+- ✅ Replace all mock-backed services with Supabase-backed repository/services.
+- ✅ Enforce RLS-safe reads/writes through server-side boundaries.
 
-Primary scope:
-- `src/services/{vendors,events,bookings}.ts` migration from mock arrays to DB calls.
-- Typed DB payload mapping and query error handling.
-- Query invalidation strategy for UI freshness.
+#### What Was Implemented
 
-Exit criteria:
-- No production route depends on `src/lib/mock-data.ts`.
-- Core customer/vendor views render from live data.
+**Services layer (14 files, 100% Supabase-backed):**
+
+| Service | File | Supabase Tables/RPCs Used |
+|---------|------|---------------------------|
+| Vendors | `src/services/vendors.ts` | `vendor_profiles`, availability calc, Stripe account ID |
+| Bookings | `src/services/bookings.ts` | `bookings`, `submit_booking_request` RPC, `transition_booking_status` RPC |
+| Events | `src/services/events.ts` | `events` CRUD |
+| Messaging | `src/services/messaging.ts` | `messages`, pagination, read receipts |
+| Reviews | `src/services/reviews.ts` | `reviews`, double-blind logic, vendor score update |
+| Payments | `src/services/payments.ts` | `payouts`, `refunds`, `penalties` records + Stripe SDK |
+| Admin | `src/services/admin.ts` | `bookings`, `vendor_profiles`, `penalties`, `users` |
+| Ledger | `src/services/ledger.ts` | `penalties`, `payouts`, `refunds` CRUD |
+| Notifications | `src/services/notifications.ts` | `notifications`, `push_subscriptions`, `notification_preferences` |
+| Recommendations | `src/services/recommendations.ts` | `vendor_profiles`, personalized + trending queries |
+| Vendor Analytics | `src/services/vendor-analytics.ts` | `vendor_analytics`, `vendor_badges`, ranking RPCs |
+| Experiments | `src/services/experiments.ts` | `experiments`, `user_experiment_assignments`, `experiment_events` |
+| Referrals | `src/services/referrals.ts` | `referral_codes`, `referral_conversions` |
+| Event Templates | `src/services/event-templates.ts` | `event_templates`, `user_saved_templates` |
+
+**Supabase client infrastructure:**
+- `src/lib/supabase/client.ts` — Browser client with singleton pattern
+- `src/lib/supabase/server.ts` — Server client with cookie handling, `requireAuth()`, `requireRole()`, `requireCustomer()`, `requireVendor()`, `requireAdmin()` guards
+- `src/lib/supabase/repository.ts` — `RepositoryResult<T>`, `RepositoryError`, `handleDbError()`, type guards
+- `src/lib/supabase/types.ts` — Generated database type definitions
+
+**Database schema (5 migrations):**
+- `20260217_init_eventconnect.sql` — Core tables (users, vendor_profiles, events, bookings, penalties, payouts, messages, reviews, refunds), RLS policies, indexes
+- `20260218_auth_onboarding.sql` — Auth and onboarding tables
+- `20260218_phase2_booking_enforcement.sql` — Booking state machine RPCs, `booking_transition_logs` audit table, optimistic locking
+- `20260218_cron_execution_logs.sql` — Cron job tracking
+- `20260218_phase10_growth_features.sql` — Growth feature tables (templates, experiments, referrals, analytics, notifications)
+
+**Server actions (16 action files, all auth-guarded):**
+- All customer actions use `requireCustomer()` or `auth.getUser()` for identity
+- All vendor actions use `requireVendor()` or `auth.getUser()` for identity
+- All admin actions use `requireAdmin()` for identity
+- Rate limiting applied to booking submission
+
+**Final fixes applied (Feb 22):**
+- `src/app/(customer)/my-events/page.tsx` — Replaced hardcoded `"customer-1"` with `requireCustomer()` auth lookup
+- `src/app/(customer)/actions/submit-request.ts` — Replaced hardcoded `"customer-1"` with `requireCustomer()` auth lookup
+
+Exit criteria verification:
+- ✅ No production route depends on `src/lib/mock-data.ts` (file does not exist).
+- ✅ No hardcoded user IDs in production code.
+- ✅ Core customer/vendor/admin views render from live Supabase data.
+- ✅ All mutations go through typed service layer with error handling.
+
+## Remaining Development Phases
 
 ### Phase 2 - Booking Engine and State-Machine Enforcement
 
-Status: Not started
+Status: **Completed** (February 22, 2026)
 
 Goals:
-- Make booking transitions deterministic and auditable.
-- Enforce all status transitions and 12-hour expiry semantics server-side.
+- ✅ Make booking transitions deterministic and auditable.
+- ✅ Enforce all status transitions and 12-hour expiry semantics server-side.
 
-Primary scope:
-- Central booking transition service (guarded transitions).
-- Idempotent request submission and race-condition protection.
-- Reliability score updates wired to transition outcomes.
+#### What Was Implemented
 
-Exit criteria:
-- Invalid status transitions are blocked and logged.
-- Expiry cron and transition history are verifiable from DB records.
+**DB hardening (migration `20260222_phase2_booking_hardening.sql`):**
+- Partial unique index `idx_bookings_active_event_vendor` for duplicate detection
+- `submit_booking_request` RPC updated with active booking check (event+vendor)
+- `transition_booking_status` RPC updated with CUSTOMER_CANCELLED from PENDING, REJECTED/EXPIRED reliability decrements
+- `expire_pending_bookings` fixed to avoid double reliability decrement
+- System user seeded for cron actor identity
+- pg_cron schedule (every 5 minutes) with graceful exception handler
+
+**TypeScript hardening:**
+- Legacy `updateBookingStatus` bypass removed — all transitions route through `transitionBookingStatus` RPC
+- `BookingStateMachine` updated with CUSTOMER_CANCELLED from PENDING, transition reasons
+- Version parameter added for optimistic locking throughout
+- Duplicate booking errors surfaced with user-friendly messages
+- All vendor/customer actions migrated from legacy to `transitionBookingStatus`
+
+Exit criteria verification:
+- ✅ Invalid status transitions are blocked and logged (BOOK-01, BOOK-02)
+- ✅ Every transition audited with actor, role, timestamp (BOOK-03)
+- ✅ 12-hour expiry via pg_cron (BOOK-04)
+- ✅ Idempotent submission with duplicate rejection (BOOK-05)
+- ✅ Optimistic locking prevents race conditions (BOOK-06)
+- ✅ Reliability score decrements on declined/expired/cancelled (BOOK-07)
 
 ### Phase 3 - Authentication, RBAC, and Onboarding Completeness
 
@@ -214,8 +271,8 @@ Exit criteria:
 
 ## Prioritized Execution Order
 
-1. Phase 1
-2. Phase 2
+1. ~~Phase 1~~ ✅
+2. ~~Phase 2~~ ✅
 3. Phase 3
 4. Phase 4
 5. Phase 5
@@ -229,3 +286,5 @@ Exit criteria:
 
 - The previous "Phase 1-4 complete" framing reflected scaffold coverage, not production completion.
 - This roadmap now distinguishes implemented UI scaffolding from production-grade behavior.
+- Phase 1 was verified complete on Feb 22, 2026 after codebase audit confirmed all 14 services are fully Supabase-backed with zero mock data remaining.
+- Phase 2 was completed on Feb 22, 2026 with DB hardening migration and TypeScript state machine enforcement. All 7 BOOK requirements delivered.
