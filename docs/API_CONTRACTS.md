@@ -2,8 +2,8 @@
 
 **Service layer interfaces, server action signatures, edge functions, and webhook payloads for all phases.**
 
-> Last updated: February 18, 2026  
-> Version: 1.0.0
+> Last updated: February 22, 2026
+> Version: 1.2.0
 
 ---
 
@@ -556,59 +556,244 @@ interface CancelAcceptedInput {
 // src/app/(auth)/actions.ts
 "use server";
 
-export async function signUp(
-  formData: FormData
-): Promise<Result<{ userId: string; email: string }>>;
+export interface AuthResult {
+  success: boolean;
+  error?: string;
+  message?: string;
+  role?: string;                  // Returned by signIn: "CUSTOMER" | "VENDOR" | "ADMIN"
+  onboardingCompleted?: boolean;  // Returned by signIn: vendor onboarding status
+}
 
 export async function signIn(
-  formData: FormData
-): Promise<Result<{ userId: string }>>;
+  email: string,
+  password: string
+): Promise<AuthResult>;
+// Returns role + onboardingCompleted for post-login redirect:
+//   VENDOR + onboardingCompleted → /vendor/dashboard
+//   VENDOR + !onboardingCompleted → /vendor/onboarding
+//   ADMIN → /admin/dashboard
+//   CUSTOMER → /explore
 
-export async function signOut(): Promise<Result<void>>;
+export async function signUp(
+  email: string,
+  password: string,
+  fullName: string,
+  phone: string,
+  role: "CUSTOMER" | "VENDOR"
+): Promise<AuthResult>;
+// Creates auth user, public.users row, and vendor_profiles row (for VENDOR role)
+// Note: admin cleanup on profile failure removed (anon key cannot call auth.admin)
 
-export async function resetPassword(email: string): Promise<Result<void>>;
+export async function signOut(): Promise<AuthResult>;
 
-export async function updatePassword(
-  newPassword: string
-): Promise<Result<void>>;
+export async function resetPassword(email: string): Promise<AuthResult>;
 
-// Vendor onboarding
-export async function completeVendorOnboarding(
-  formData: FormData
-): Promise<Result<{ vendorId: string }>>;
+export async function updatePassword(password: string): Promise<AuthResult>;
 
-interface VendorOnboardingInput {
+export async function getCurrentUser(): Promise<{
+  id: string;
+  email?: string;
+  profile: {
+    role: string;
+    onboarding_completed: boolean;
+    phone_verified: boolean;
+    // ... other user fields
+  };
+} | null>;
+
+// Phone verification
+export async function sendPhoneOTP(phone: string): Promise<AuthResult>;
+export async function verifyPhoneOTP(phone: string, token: string): Promise<AuthResult>;
+```
+
+```typescript
+// src/app/auth/callback/route.ts
+// Auth callback handler for Supabase email confirmation and password reset flows
+
+export async function GET(request: Request): Promise<Response>;
+// Expects: ?code=<supabase_auth_code>&next=<redirect_path>
+// Exchanges code for session via supabase.auth.exchangeCodeForSession(code)
+// On success: redirects to `next` param (defaults to "/")
+// On failure: redirects to /login?error=auth_callback_failed
+```
+
+```typescript
+// src/app/(vendor)/actions/stripe-connect.ts
+"use server";
+
+export interface ConnectOnboardingResult {
+  success: boolean;
+  accountId?: string;
+  onboardingUrl?: string;
+  isOnboardingComplete?: boolean;
+  error?: string;
+}
+
+export async function initiateConnectOnboarding(input: {
+  email: string;           // Must be real user email (fetched via getCurrentUser)
   businessName: string;
-  businessType: ServiceType;
+  businessType: "individual" | "company";
+  refreshUrl: string;
+  returnUrl: string;
+}): Promise<ConnectOnboardingResult>;
+// Uses requireVendor() for auth, then getVendorByUserId() for vendor profile
+// Checks existing stripe_connect_account_id before creating new account
+
+export async function getConnectOnboardingStatus(
+  userId: string
+): Promise<{ success: boolean; isOnboardingComplete: boolean; error?: string }>;
+
+export async function refreshConnectLink(
+  userId: string,
+  refreshUrl: string,
+  returnUrl: string
+): Promise<ConnectOnboardingResult>;
+```
+
+```typescript
+// src/app/vendor/onboarding/actions.ts
+"use server";
+
+export async function updateVendorOnboarding(data: {
+  businessName: string;
+  businessType: string;
   description: string;
   serviceAreas: string[];
   pricingMin: number;
   pricingMax: number;
+  totalMonthlySlots: number;
   slaAccepted: boolean;
-}
+}): Promise<{ success: boolean; error?: string }>;
+
+export async function getOnboardingStatus(): Promise<{
+  completed: boolean;
+  error?: string;
+}>;
+
+export async function uploadKYCFile(
+  file: File,
+  type: "government_id" | "business_registration"
+): Promise<{ success: boolean; url?: string; error?: string }>;
+// Called during handleSubmit before updateVendorOnboarding
+// Uploads to Supabase Storage vendor-kyc bucket
+// Stores reference URL in vendor_profiles
 ```
 
-### Phase 4: Payment Actions
+### Phase 4: Payment Actions (Implemented)
 
 ```typescript
-// src/app/(customer)/actions/process-payment.ts
+// src/app/(customer)/actions/create-payment-order.ts
 "use server";
 
-export async function createPaymentIntent(
-  bookingId: string
-): Promise<Result<{
-  clientSecret: string;
-  paymentIntentId: string;
-}>>;
+export async function createPaymentOrder(input: {
+  bookingId: string; // UUID
+}): Promise<{
+  success: boolean;
+  gateway?: "razorpay" | "stripe";
+  orderId?: string;       // Razorpay order_id or Stripe PI ID
+  amountPaisa?: number;
+  currency?: string;
+  clientSecret?: string;  // Stripe only
+  checkoutData?: {        // Razorpay only
+    key_id: string;
+    order_id: string;
+  };
+  error?: string;
+}>;
+// Resolves vendor's gateway, creates order/PI, stores gateway info on booking
 
-export async function confirmPayment(
-  paymentIntentId: string,
-  bookingId: string
-): Promise<Result<{ bookingId: string; status: BookingStatus }>>;
+// src/app/(customer)/actions/verify-payment.ts
+"use server";
 
-export async function calculateRefund(
-  bookingId: string
-): Promise<Result<RefundCalculation>>;
+export async function verifyRazorpayPayment(input: {
+  bookingId: string;
+  razorpayOrderId: string;
+  razorpayPaymentId: string;
+  razorpaySignature: string;
+}): Promise<{ success: boolean; paymentId?: string; error?: string }>;
+// Verifies HMAC-SHA256 signature; actual processing via webhook
+
+// src/app/(customer)/actions/cancel-booking.ts (enhanced)
+"use server";
+
+export async function cancelBookingAsCustomer(input: {
+  bookingId: string;
+  reason: string;
+}): Promise<{
+  success: boolean;
+  booking?: BookingEntity;
+  refund?: {
+    refundAmount: number;
+    refundPercent: number;     // 100 | 50 | 25 | 0
+    retainedAmount: number;
+    gatewayRefundId?: string;
+  };
+  penalty?: { amount: number };
+  error?: string;
+}>;
+// Calculates refund per spec tiers (24h/48h), processes gateway refund, records penalty
+
+// src/app/(vendor)/actions/razorpay-onboard.ts
+"use server";
+
+export async function initiateRazorpayOnboarding(input: {
+  businessName: string;
+  businessType: "individual" | "company";
+}): Promise<{
+  success: boolean;
+  accountId?: string;
+  isComplete?: boolean;
+  error?: string;
+}>;
+// Creates Razorpay Route linked account, stores ID on vendor_profiles
+```
+
+### Phase 4: Payment Gateway Abstraction
+
+```typescript
+// src/services/payment-gateway-types.ts
+
+export type GatewayType = "razorpay" | "stripe";
+
+export interface PaymentGateway {
+  readonly type: GatewayType;
+  createOrder(params: CreateOrderParams): Promise<GatewayOrder>;
+  createRefund(params: RefundParams): Promise<GatewayRefund>;
+  createTransfer(params: TransferParams): Promise<GatewayTransfer>;
+  onboardVendor(params: VendorOnboardParams): Promise<VendorOnboardResult>;
+}
+
+// src/services/gateway-factory.ts
+export function getPaymentGateway(type: GatewayType): PaymentGateway;
+export function getDefaultGateway(): PaymentGateway; // returns Razorpay
+export function resolveGatewayType(vendor: {
+  razorpayLinkedAccountId?: string | null;
+  stripeConnectAccountId?: string | null;
+}): GatewayType;
+
+// src/services/payment-orchestrator.ts
+export async function processPaymentSuccess(params: {
+  bookingId: string;
+  gatewayPaymentId: string;
+  gateway: GatewayType;
+  grossAmountPaisa: number;
+  vendorAccountId: string;
+  sourceTransactionId?: string;
+}): Promise<void>;
+// Shared handler called by both Stripe and Razorpay webhooks
+```
+
+### Phase 4: Webhook Contracts
+
+```typescript
+// POST /api/webhooks/razorpay
+// Headers: { "x-razorpay-signature": string }
+// Events handled: payment.captured, payment.failed, refund.processed
+// All handlers are idempotent
+
+// POST /api/webhooks/stripe (updated)
+// Now delegates payment_intent.succeeded to processPaymentSuccess()
+// Other events unchanged
 ```
 
 ### Phase 6: Admin Actions

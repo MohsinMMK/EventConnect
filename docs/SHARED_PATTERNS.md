@@ -2,8 +2,8 @@
 
 **Common utilities, patterns, and conventions for all implementation phases.**
 
-> **Last updated:** February 18, 2026  
-> **Version:** 2.0.0
+> **Last updated:** February 22, 2026
+> **Version:** 2.2.0
 
 ---
 
@@ -19,7 +19,8 @@
 8. [Realtime Subscription Patterns](#realtime-subscription-patterns)
 9. [Service Layer Patterns](#service-layer-patterns)
 10. [Server Action Patterns](#server-action-patterns)
-11. [Stripe Integration Patterns](#stripe-integration-patterns)
+11. [Payment Gateway Abstraction Patterns](#payment-gateway-abstraction-patterns)
+12. [Stripe Integration Patterns](#stripe-integration-patterns)
 
 ---
 
@@ -1117,6 +1118,95 @@ export function BookingForm() {
 
 ---
 
+## Payment Gateway Abstraction Patterns
+
+### Gateway Interface
+
+Both Razorpay (primary) and Stripe (fallback) implement `PaymentGateway`:
+
+```typescript
+// src/services/payment-gateway-types.ts
+export interface PaymentGateway {
+  readonly type: GatewayType; // "razorpay" | "stripe"
+  createOrder(params: CreateOrderParams): Promise<GatewayOrder>;
+  createRefund(params: RefundParams): Promise<GatewayRefund>;
+  createTransfer(params: TransferParams): Promise<GatewayTransfer>;
+  onboardVendor(params: VendorOnboardParams): Promise<VendorOnboardResult>;
+}
+```
+
+### Gateway Resolution
+
+```typescript
+import { getPaymentGateway, resolveGatewayType } from "@/services/gateway-factory";
+
+// Resolve based on vendor's onboarded gateway
+const gatewayType = resolveGatewayType({
+  razorpayLinkedAccountId: vendor.razorpay_linked_account_id,
+  stripeConnectAccountId: vendor.stripe_connect_account_id,
+});
+
+const gateway = getPaymentGateway(gatewayType);
+const order = await gateway.createOrder({ ... });
+```
+
+### Razorpay Lazy Initialization
+
+```typescript
+// src/services/razorpay.ts — same Proxy pattern as stripe.ts
+export const razorpay = new Proxy({} as Razorpay, {
+  get(_, prop) {
+    const client = getRazorpay(); // lazy init
+    const value = (client as any)[prop];
+    return typeof value === "function" ? value.bind(client) : value;
+  },
+});
+```
+
+### Shared Payment Orchestrator
+
+Both webhooks delegate to `processPaymentSuccess()`:
+
+```typescript
+import { processPaymentSuccess } from "@/services/payment-orchestrator";
+
+// In Stripe webhook:
+await processPaymentSuccess({
+  bookingId, gatewayPaymentId: pi.id, gateway: "stripe",
+  grossAmountPaisa: pi.amount, vendorAccountId, sourceTransactionId,
+});
+
+// In Razorpay webhook:
+await processPaymentSuccess({
+  bookingId, gatewayPaymentId: payment.id, gateway: "razorpay",
+  grossAmountPaisa: payment.amount, vendorAccountId,
+});
+```
+
+### Refund Tier Calculation (Spec)
+
+```typescript
+import { calculateCustomerRefund, calculateVendorPenalty, calculateHoursBeforeEvent } from "@/services/payments";
+
+const hoursBeforeEvent = calculateHoursBeforeEvent(eventDate);
+const refund = calculateCustomerRefund(amountPaisa, hoursBeforeEvent);
+const penalty = calculateVendorPenalty(amountPaisa, hoursBeforeEvent);
+// >48h: 100% refund, 0% penalty
+// 24-48h: 50% refund, 15% penalty
+// <24h: 25% refund, 25% penalty
+// No-show: 0% refund, 50% penalty
+```
+
+### Vendor Debt Cap
+
+```typescript
+// Enforced in ledger.ts createPenalty()
+// Max ₹50,000 outstanding — throws if exceeded
+await createPenalty({ vendorId, bookingId, penaltyType: "CANCELLATION", amount });
+```
+
+---
+
 ## Stripe Integration Patterns
 
 ### Lazy Initialization (Build-Safe)
@@ -1257,12 +1347,117 @@ export async function POST(request: Request) {
 | Realtime | - | - | - | - | ✅ | - |
 | Service Layer | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Server Actions | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Payment Gateway    | - | - | - | ✅ | - | - |
 | Stripe Integration | - | - | - | ✅ | - | - |
 
 **Legend:**
 - ✅ = Required/Primary
 - 🟡 = Enhancement
 - - = Not applicable
+
+---
+
+## Auth Callback Pattern
+
+### Supabase Auth Code Exchange
+
+For email confirmation, password reset, and OAuth flows, Supabase redirects users to a callback URL with a `code` query parameter. This code must be exchanged for a session server-side.
+
+```typescript
+// src/app/auth/callback/route.ts
+import { NextResponse } from "next/server";
+import { createServerClient } from "@supabase/ssr";
+
+export async function GET(request: Request) {
+  const { searchParams, origin } = new URL(request.url);
+  const code = searchParams.get("code");
+  const next = searchParams.get("next") ?? "/";
+
+  if (code) {
+    const response = NextResponse.redirect(`${origin}${next}`);
+
+    const supabase = createServerClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      {
+        cookies: {
+          getAll() {
+            return request.headers
+              .get("cookie")
+              ?.split("; ")
+              .map((c) => {
+                const [name, ...rest] = c.split("=");
+                return { name, value: rest.join("=") };
+              }) ?? [];
+          },
+          setAll(cookiesToSet) {
+            for (const { name, value, options } of cookiesToSet) {
+              response.cookies.set(name, value, options);
+            }
+          },
+        },
+      }
+    );
+
+    const { error } = await supabase.auth.exchangeCodeForSession(code);
+
+    if (!error) {
+      return response;
+    }
+  }
+
+  return NextResponse.redirect(`${origin}/login?error=auth_callback_failed`);
+}
+```
+
+### Middleware Public Route Matching
+
+When using `startsWith` to match public routes, never include `"/"` as a pattern — it matches everything. Use exact match for root:
+
+```typescript
+// ❌ Wrong — matches ALL routes
+if (PUBLIC_ROUTES.some((route) => pathname.startsWith(route))) { ... }
+
+// ✅ Correct — exact match for root, startsWith for others
+if (pathname === "/" || PUBLIC_ROUTES.slice(1).some((r) => pathname.startsWith(r))) { ... }
+```
+
+### Role-Based Post-Login Redirect
+
+Return role info from `signIn` so the client can redirect appropriately:
+
+```typescript
+// Server action returns role
+return {
+  success: true,
+  role: userData?.role,           // "CUSTOMER" | "VENDOR" | "ADMIN"
+  onboardingCompleted: userData?.onboarding_completed ?? true,
+};
+
+// Client uses role for redirect
+if (result.role === "VENDOR") {
+  destination = result.onboardingCompleted ? "/vendor/dashboard" : "/vendor/onboarding";
+} else if (result.role === "ADMIN") {
+  destination = "/admin/dashboard";
+} else {
+  destination = "/explore";
+}
+```
+
+### requireVendor() vs Vendor Profile
+
+`requireVendor()` returns a `users` table row (with `profile` attached), **not** a `vendor_profiles` row. To access vendor-specific fields like `stripe_connect_account_id`, fetch the vendor profile separately:
+
+```typescript
+// ❌ Wrong — user row doesn't have stripeConnectAccountId
+const vendor = await requireVendor();
+vendor.stripeConnectAccountId; // always undefined
+
+// ✅ Correct — fetch vendor profile by user ID
+const user = await requireVendor();
+const vendorProfile = await getVendorByUserId(user.id);
+vendorProfile?.stripeConnectAccountId; // actual value from vendor_profiles
+```
 
 ---
 
@@ -1316,4 +1511,4 @@ const event = ((booking.event as unknown) as Event[])?.[0];
 - **Update patterns** when best practices evolve
 - **Deprecate patterns** with migration guide when superseded
 
-Last updated: February 18, 2026
+Last updated: February 22, 2026

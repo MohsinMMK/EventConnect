@@ -2,8 +2,8 @@
 
 This document is the shared operating contract for AI coding assistants working in this repository.
 
-**Last updated:** February 18, 2026  
-**Version:** 2.0.0
+**Last updated:** February 22, 2026
+**Version:** 2.2.0
 
 ---
 
@@ -71,9 +71,11 @@ A **request-to-book event services marketplace** connecting customers with event
 
 ### Payments
 
-- **Provider:** Stripe Connect (marketplace)
-- **Features:** Express onboarding, split payments, transfers, refunds
-- **Webhooks:** Route at `/api/webhooks/stripe`
+- **Primary:** Razorpay (UPI, cards, netbanking, wallets — Indian market)
+- **Fallback:** Stripe Connect (international cards)
+- **Architecture:** Gateway abstraction (`PaymentGateway` interface) with factory pattern
+- **Features:** Split payments, transfers, refunds, Route linked accounts (Razorpay), Express onboarding (Stripe)
+- **Webhooks:** `/api/webhooks/razorpay`, `/api/webhooks/stripe`
 
 ### Observability
 
@@ -93,6 +95,7 @@ D:\EventConnect
 │   │   ├── (auth)/             # Auth route group (login, signup, forgot-password)
 │   │   ├── (customer)/         # Customer routes (explore, my-events)
 │   │   ├── admin/              # Admin routes (dashboard, disputes)
+│   │   ├── auth/               # Auth routes (callback for code exchange)
 │   │   ├── api/                # API routes (webhooks, health, metrics)
 │   │   ├── vendor/             # Vendor routes (dashboard, bookings, earnings)
 │   │   ├── globals.css         # Global styles
@@ -168,7 +171,7 @@ D:\EventConnect
 | `/vendor/availability` | Calendar and slot management |
 | `/vendor/earnings` | Payout history and reports |
 | `/vendor/analytics` | Performance metrics |
-| `/vendor/onboarding` | Stripe Connect onboarding |
+| `/vendor/onboarding` | Payment gateway onboarding (Razorpay/Stripe) |
 
 ### Admin Routes
 
@@ -182,10 +185,12 @@ D:\EventConnect
 
 | Route | Purpose |
 |-------|---------|
-| `/login` | Sign in |
-| `/signup` | Create account |
+| `/login` | Sign in (redirects by role after success) |
+| `/signup` | Create account (CUSTOMER or VENDOR role) |
 | `/forgot-password` | Password reset request |
 | `/reset-password` | Password reset confirmation |
+| `/auth/callback` | Supabase auth code exchange (email confirm, password reset) |
+| `/unauthorized` | Access denied page for wrong-role access |
 
 ---
 
@@ -331,6 +336,12 @@ NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...
 STRIPE_SECRET_KEY=sk_test_...
 STRIPE_WEBHOOK_SECRET=whsec_...
 
+# Razorpay (Required for payments — primary gateway)
+RAZORPAY_KEY_ID=rzp_test_...
+RAZORPAY_KEY_SECRET=...
+NEXT_PUBLIC_RAZORPAY_KEY_ID=rzp_test_...
+RAZORPAY_WEBHOOK_SECRET=...
+
 # Application
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 PLATFORM_FEE_PERCENT=12
@@ -350,6 +361,36 @@ MAX_VENDOR_DEBT_INR=50000
 | not-found onClick | `not-found.tsx` | Added "use client" |
 | Duplicate vi import | `tests/utils.ts` | Consolidated imports |
 | Stripe API version | `stripe.ts` | Updated to 2026-01-28.clover |
+
+### Auth/RBAC Fixes Applied (v2.1 — Phase 3)
+
+| Issue | Fix Location | Description |
+|-------|--------------|-------------|
+| Middleware matches all routes as public | `middleware.ts` | `"/"` exact match instead of `startsWith` |
+| signIn doesn't return role | `(auth)/actions.ts` | Added `role`, `onboardingCompleted` to result |
+| signUp admin cleanup fails silently | `(auth)/actions.ts` | Removed `auth.admin.deleteUser()` (needs service role) |
+| stripe-connect missing import | `stripe-connect.ts` | Added `getVendorByUserId` import |
+| stripe-connect wrong data source | `stripe-connect.ts` | Fetch `vendor_profiles` row instead of `users` row |
+| Hardcoded vendor email | `onboarding/page.tsx` | Fetch real email via `getCurrentUser()` |
+| KYC upload not wired | `onboarding/page.tsx` | Call `uploadKYCFile()` during `handleSubmit` |
+| Vendor layout empty redirect | `(vendor)/layout.tsx` | Added `redirect("/vendor/onboarding")` |
+| Missing Alert component | `components/ui/alert.tsx` | Added shadcn/ui Alert + `class-variance-authority` dep |
+
+### Payment Gateway (v2.2 — Phase 4)
+
+| Change | Location | Description |
+|--------|----------|-------------|
+| Gateway abstraction | `payment-gateway-types.ts` | `PaymentGateway` interface for Razorpay + Stripe |
+| Stripe adapter | `stripe-gateway.ts` | Wraps existing `stripe.ts` behind interface |
+| Razorpay client | `razorpay.ts` | Lazy-init Proxy pattern, HMAC signature verification |
+| Razorpay adapter | `razorpay-gateway.ts` | Implements `PaymentGateway` for Razorpay |
+| Gateway factory | `gateway-factory.ts` | `getPaymentGateway()`, `resolveGatewayType()` |
+| Payment orchestrator | `payment-orchestrator.ts` | Shared `processPaymentSuccess()` for both webhooks |
+| Razorpay webhook | `api/webhooks/razorpay/route.ts` | HMAC verification, payment/refund handling |
+| Refund tiers fixed | `payments.ts`, `constants.ts` | Aligned to spec: 24h/48h thresholds |
+| Vendor debt cap | `ledger.ts` | ₹50,000 max outstanding penalty enforcement |
+| Broken checkout deleted | `api/checkout/route.ts` | Was USD, 10% fee, wrong redirects |
+| Onboarding dual gateway | `vendor/onboarding/page.tsx` | Razorpay (Recommended) + Stripe (International) |
 
 ---
 
