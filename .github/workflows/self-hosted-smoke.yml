@@ -10,7 +10,7 @@ jobs:
       - self-hosted
       - linux
       - x64
-      - eventconnect
+      - eventconnect-v2
     steps:
       - name: Show runner context
         run: |

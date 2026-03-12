@@ -23,7 +23,7 @@ jobs:
       - self-hosted
       - linux
       - x64
-      - eventconnect
+      - eventconnect-v2
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -45,7 +45,7 @@ jobs:
       - self-hosted
       - linux
       - x64
-      - eventconnect
+      - eventconnect-v2
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -67,7 +67,7 @@ jobs:
       - self-hosted
       - linux
       - x64
-      - eventconnect
+      - eventconnect-v2
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -96,7 +96,7 @@ jobs:
       - self-hosted
       - linux
       - x64
-      - eventconnect
+      - eventconnect-v2
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -118,7 +118,7 @@ jobs:
       - self-hosted
       - linux
       - x64
-      - eventconnect
+      - eventconnect-v2
     timeout-minutes: 15
     steps:
       - name: Checkout code
@@ -155,7 +155,7 @@ jobs:
       - self-hosted
       - linux
       - x64
-      - eventconnect
+      - eventconnect-v2
     needs: [lint, typecheck]
     steps:
       - name: Checkout code
@@ -178,7 +178,7 @@ jobs:
       - self-hosted
       - linux
       - x64
-      - eventconnect
+      - eventconnect-v2
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
