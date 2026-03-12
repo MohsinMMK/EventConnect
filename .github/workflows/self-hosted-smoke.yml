@@ -1,0 +1,19 @@
+name: Self Hosted Smoke
+
+on:
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    name: Confirm runner is online
+    runs-on:
+      - self-hosted
+      - linux
+      - x64
+      - eventconnect
+    steps:
+      - name: Show runner context
+        run: |
+          echo "Runner online on $(uname -a)"
+          docker version
+          git --version

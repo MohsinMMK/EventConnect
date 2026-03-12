@@ -12,7 +12,11 @@ on:
 jobs:
   dependency-scan:
     name: Dependency Vulnerability Scan
-    runs-on: ubuntu-latest
+    runs-on:
+      - self-hosted
+      - linux
+      - x64
+      - eventconnect
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -45,7 +49,11 @@ jobs:
 
   code-scan:
     name: Code Security Scan
-    runs-on: ubuntu-latest
+    runs-on:
+      - self-hosted
+      - linux
+      - x64
+      - eventconnect
     permissions:
       actions: read
       contents: read
@@ -67,7 +75,11 @@ jobs:
 
   secrets-scan:
     name: Secrets Detection
-    runs-on: ubuntu-latest
+    runs-on:
+      - self-hosted
+      - linux
+      - x64
+      - eventconnect
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
