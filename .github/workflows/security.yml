@@ -16,7 +16,7 @@ jobs:
       - self-hosted
       - linux
       - x64
-      - eventconnect-v2
+      - eventconnect-v3
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -53,7 +53,7 @@ jobs:
       - self-hosted
       - linux
       - x64
-      - eventconnect-v2
+      - eventconnect-v3
     permissions:
       actions: read
       contents: read
@@ -79,7 +79,7 @@ jobs:
       - self-hosted
       - linux
       - x64
-      - eventconnect-v2
+      - eventconnect-v3
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
