@@ -4,6 +4,7 @@
 # next
 /.next
 /out
+/reports
 
 # logs
 npm-debug.log*

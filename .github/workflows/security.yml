@@ -8,6 +8,14 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   dependency-scan:
@@ -17,31 +25,77 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
       - name: Setup Bun
         uses: oven-sh/setup-bun@v1
         with:
-          bun-version: latest
+          bun-version: "1.3.14"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Run npm audit
-        run: npm audit --audit-level=high || true
+      - name: Verify audit failure propagation
+        run: node --test scripts/security-audit.test.mjs
+
+      - name: Audit Bun and npm lockfiles, including production dependencies
+        run: bun run security:audit
+
+      - name: Upload audit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit-reports
+          path: reports/audit/
+          if-no-files-found: warn
+
+  owasp-scan:
+    name: OWASP Dependency Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: "1.3.14"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
 
       - name: Run OWASP Dependency Check
-        uses: dependency-check/Dependency-Check_Action@main
-        with:
-          project: "EventConnect"
-          path: "."
-          format: "HTML"
-          args: >
-            --enableRetired
+        # The separate npm audit replaces the legacy Node Audit API (upstream #8422).
+        # This Bun/npm project has no Yarn lockfile. Node Package, RetireJS, and NVD
+        # analysis remain enabled, including development dependencies.
+        # Pinned scanner 13.0.0 includes an NVD database; refresh it from the same
+        # official NVD mirror used by the image build rather than freezing its data.
+        run: |
+          mkdir -p reports/owasp
+          docker run --rm \
+            --volume "$PWD:/src:ro" \
+            --volume "$PWD/reports/owasp:/report" \
+            owasp/dependency-check-action@sha256:01d78e8e60df25d1a6d42c85af2d8ce9d64a6fb69e18c6f98736dc1a7919009c \
+            --project EventConnect \
+            --scan /src \
+            --out /report \
+            --format ALL \
+            --enableRetired \
+            --disableNodeAudit \
+            --disableYarnAudit \
+            --failOnCVSS 7 \
+            --nvdDatafeed 'https://dependency-check.github.io/DependencyCheck_Builder/nvd_cache/nvdcve-{0}.json.gz'
 
       - name: Upload OWASP report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: dependency-check-report
-          path: reports/
+          path: reports/owasp/
+          if-no-files-found: warn
 
   code-scan:
     name: Code Security Scan
@@ -57,13 +111,24 @@ jobs:
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v3
         with:
-          languages: typescript, javascript
+          languages: javascript-typescript
 
       - name: Autobuild
         uses: github/codeql-action/autobuild@v3
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v3
+        with:
+          output: reports/codeql
+
+      # Keep upload failures visible until code scanning is enabled for this repo.
+      - name: Preserve CodeQL results even if the GitHub upload fails
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: codeql-sarif
+          path: reports/codeql/*.sarif
+          if-no-files-found: warn
 
   secrets-scan:
     name: Secrets Detection
@@ -75,9 +140,9 @@ jobs:
           fetch-depth: 0
 
       - name: TruffleHog Secrets Scanner
-        uses: trufflesecurity/trufflehog@main
+        uses: trufflesecurity/trufflehog@e76dff8a7e57d6df0c60ad8cbf5d5cba505a8fc9 # v3.99.2
         with:
           path: ./
-          base: ${{ github.event.repository.default_branch }}
-          head: HEAD
-          extra_args: --debug --only-verified
+          version: "3.99.2"
+          # The action selects PR/push ranges and full history for scheduled runs.
+          extra_args: --only-verified
