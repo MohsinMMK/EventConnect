@@ -98,6 +98,10 @@ PostHog compression APIs against Node zlib for empty, Unicode, and replay payloa
 - CI installs Node 22 consistently, the matching V8 coverage provider, and both
   configured Playwright browsers plus Linux system dependencies. Coverage artifacts
   survive a failed threshold check. Coverage thresholds remain unchanged.
+- Browser checks attach XSS dialog detection before navigation and use independent
+  request contexts for concurrent reads instead of cancelling page navigations.
+  Anonymous route/public-render checks are named for what they actually test;
+  they do not claim authenticated role separation or CSRF mutation coverage.
 
 ## Verification and remaining release gates
 
@@ -111,7 +115,10 @@ additional application coverage; the gate is retained. CI has no running Supabas
 fixture service, and Playwright's positive customer/vendor flows require seeded
 accounts/data; `auth.setup.ts` is not configured as a project dependency. Those
 flows cannot establish authenticated end-to-end release readiness in the current
-fixture environment. No migrations or real account provisioning were performed.
+fixture environment. No migrations or real account provisioning were performed. The isolated Chromium
+security smoke suite passes 6/6; the complete local suite still fails its nine
+positive authenticated/fixture flows and retains the existing expiration skip.
+Those skips were not introduced by this patch.
 
 On commit b687132, both hosted secret scans passed. CodeQL extracted successfully,
 but upload failed on repository entitlement; its preserved SARIF contains zero
