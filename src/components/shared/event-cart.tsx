@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ShoppingBag, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -10,16 +10,40 @@ import { useEventCartStore } from "@/store/event-cart-store";
 import { formatCurrencyInr } from "@/lib/utils";
 
 interface EventCartProps {
-  onSubmitRequest: () => Promise<void> | void;
+  onSubmitRequest: () => Promise<boolean> | boolean;
 }
 
 export function EventCart({ onSubmitRequest }: EventCartProps) {
   const [open, setOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const submitInFlight = useRef(false);
   const items = useEventCartStore((state) => state.items);
   const removeItem = useEventCartStore((state) => state.removeItem);
-  const clearCart = useEventCartStore((state) => state.clearCart);
 
   const total = useMemo(() => items.reduce((sum, item) => sum + item.quotedPrice, 0), [items]);
+
+  const handleSubmit = async () => {
+    if (submitInFlight.current || items.length === 0) return;
+    const submittedItemIds = items.map(item => item.id);
+    submitInFlight.current = true;
+    setIsSubmitting(true);
+    setSubmitError(null);
+
+    try {
+      const success = await onSubmitRequest();
+      if (success) {
+        // Preserve anything added while these requests were in flight.
+        submittedItemIds.forEach(removeItem);
+        setOpen(false);
+      }
+    } catch {
+      setSubmitError("Failed to submit requests. Your cart has been kept. Please try again.");
+    } finally {
+      submitInFlight.current = false;
+      setIsSubmitting(false);
+    }
+  };
 
   return (
     <>
@@ -51,7 +75,7 @@ export function EventCart({ onSubmitRequest }: EventCartProps) {
                       <p className="text-xs text-zinc-500">Date: {item.requestedDate}</p>
                       <p className="text-sm font-medium text-zinc-900">{formatCurrencyInr(item.quotedPrice)}</p>
                     </div>
-                    <Button size="sm" variant="ghost" onClick={() => removeItem(item.id)}>
+                    <Button size="sm" variant="ghost" disabled={isSubmitting} onClick={() => removeItem(item.id)}>
                       <Trash2 className="size-4 text-rose-600" />
                     </Button>
                   </div>
@@ -68,19 +92,18 @@ export function EventCart({ onSubmitRequest }: EventCartProps) {
               <span className="font-semibold">{formatCurrencyInr(total)}</span>
             </div>
             <Button
-              disabled={items.length === 0}
+              disabled={items.length === 0 || isSubmitting}
+              aria-busy={isSubmitting}
               className="w-full"
-              onClick={async () => {
-                await onSubmitRequest();
-                clearCart();
-                setOpen(false);
-              }}
+              onClick={handleSubmit}
             >
-              Submit Request
+              {isSubmitting ? "Submitting requests..." : "Submit Request"}
             </Button>
+            {submitError && <p className="text-sm text-rose-600" role="alert">{submitError}</p>}
           </div>
         </div>
       </Sheet>
+      {isSubmitting && <p className="sr-only" role="status" aria-live="polite">Submitting requests...</p>}
     </>
   );
 }

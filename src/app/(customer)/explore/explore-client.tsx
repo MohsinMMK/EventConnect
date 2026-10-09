@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition, useEffect } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { EventCart } from "@/components/shared/event-cart";
@@ -43,7 +43,6 @@ export function ExploreClient({ initialVendors }: ExploreClientProps) {
   // unless we want to implement a refresh.
   const [vendors] = useState<VendorWithAvailability[]>(initialVendors);
   
-  const [isSubmitting, startTransition] = useTransition();
   const announce = useAnnounce();
 
   const addItem = useEventCartStore((state) => state.addItem);
@@ -163,48 +162,35 @@ export function ExploreClient({ initialVendors }: ExploreClientProps) {
       {/* Event Cart */}
       <EventCart
         onSubmitRequest={async () => {
-          startTransition(async () => {
+          try {
             const result = await submitBookingRequestAction({
               eventDate,
               items: cartItems.map(item => ({
-                vendorId: item.vendorId.split("-")[0], // Item ID is vendorId-date
+                vendorId: item.vendorId,
                 serviceType: item.serviceType,
                 quotedPrice: item.quotedPrice,
               })),
             });
 
-            if (result.error) {
-              toast.error(result.error);
-              announce(`Failed to submit request: ${result.error}`, "assertive");
-            } else {
-              toast.success(`Submitted ${cartItems.length} booking request(s). Vendors have 12 hours to respond.`);
-              announce(`Submitted ${cartItems.length} booking requests`, "polite");
-              // Cart clearing is handled by EventCart on successful return of this promise?
-              // EventCart calls clearCart() after verify.
-              // But wait, submitBookingRequestAction returns { success: true }.
-              // The original code was:
-              // onClick={async () => { await onSubmitRequest(); clearCart(); setOpen(false); }}
-              // So if this function throws or rejects, clearCart might not be called?
-              // No, it awaits. 
-              // We should ensure we don't return if error?
-              // If we verify error here and show toast, we return normally.
-              // EventCart will clear cart.
-              // That might be wrong if error occurred.
-              // ExploreClient should throw if we want to prevent clearing?
-              // Or EventCart should wait for result?
-              // EventCart expects void | Promise<void>.
-              // I will throw if error to prevent clearing cart.
-              if (result.error) throw new Error(result.error);
+            if (!result.success) {
+              const message = result.error || "Failed to submit booking request. Please try again.";
+              toast.error(message);
+              announce(`Failed to submit request: ${message}`, "assertive");
+              return false;
             }
-          });
+
+            toast.success(`Submitted ${result.count} booking request(s). Vendors have 12 hours to respond.`);
+            announce(`Submitted ${result.count} booking requests`, "polite");
+            return true;
+          } catch {
+            const message = "Failed to submit booking request. Please try again.";
+            toast.error(message);
+            announce(`Failed to submit request: ${message}`, "assertive");
+            return false;
+          }
         }}
       />
 
-      {isSubmitting && (
-        <p className="text-sm text-zinc-500" role="status" aria-live="polite">
-          Submitting requests...
-        </p>
-      )}
     </section>
   );
 }

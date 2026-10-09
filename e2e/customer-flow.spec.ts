@@ -1,70 +1,51 @@
 import { test, expect } from "@playwright/test";
 
+// These positive flows require an authenticated customer and seeded vendors.
 test.describe("Customer Critical Flows", () => {
   test.beforeEach(async ({ page }) => {
-    // Navigate to explore page
     await page.goto("/explore");
+    await expect(page).toHaveURL("/explore");
   });
 
   test("customer can browse vendors and add to cart", async ({ page }) => {
-    // Verify explore page loads
-    await expect(page).toHaveURL("/explore");
-    
-    // Look for vendor cards (adjust selector based on actual UI)
-    const vendorCards = page.locator('[data-testid="vendor-card"]').first();
-    
-    // Click on first vendor to view details
-    await vendorCards.click();
+    const vendor = page.getByRole("list", { name: "Vendor listings" }).getByRole("article").first();
+    await expect(vendor, "The customer fixture must include an available vendor").toBeVisible();
+    const vendorName = await vendor.getByRole("heading", { level: 2 }).innerText();
 
-    // Verify vendor detail page loads
-    await expect(page).toHaveURL(/\/vendor\//);
+    await vendor.getByRole("link", { name: `View details for ${vendorName}` }).click();
+    await expect(page).toHaveURL(/\/explore\/[^/?]+$/);
+    await page.getByRole("link", { name: "Request to Book", exact: true }).click();
 
-    // Click "Add to Event" button
-    const addButton = page.locator('button:has-text("Add to Event")');
-    await expect(addButton).toBeVisible();
+    const addButton = page.getByRole("button", { name: `Add ${vendorName} to event cart`, exact: true });
+    await expect(addButton).toBeEnabled();
     await addButton.click();
-
-    // Verify success toast or cart update
-    await expect(page.locator("text=Added to cart")).toBeVisible();
+    await expect(page.getByText(`${vendorName} added to cart`, { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Event Cart (1)", exact: true })).toBeVisible();
   });
 
   test("customer can view cart and submit request", async ({ page }) => {
-    // Navigate to cart
-    await page.goto("/cart");
+    // Each test adds its own seeded vendor; the cart is an inline sheet on /explore.
+    const vendor = page.getByRole("list", { name: "Vendor listings" }).getByRole("article").first();
+    await expect(vendor, "The customer fixture must include an available vendor").toBeVisible();
+    const vendorName = await vendor.getByRole("heading", { level: 2 }).innerText();
+    const addButton = vendor.getByRole("button", { name: `Add ${vendorName} to event cart`, exact: true });
+    await expect(addButton).toBeEnabled();
+    await addButton.click();
 
-    // Verify cart page loads
-    await expect(page).toHaveURL("/cart");
+    await page.getByRole("button", { name: "Event Cart (1)", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Event Cart", exact: true })).toBeVisible();
+    await expect(page.getByRole("complementary").getByText(vendorName, { exact: true })).toBeVisible();
 
-    // Check if cart has items or show empty state
-    const emptyCart = page.locator("text=Your cart is empty");
-    const cartItems = page.locator('[data-testid="cart-item"]');
-
-    // If cart is empty, we can't test full flow
-    if (await emptyCart.isVisible().catch(() => false)) {
-      test.skip();
-      return;
-    }
-
-    // Verify at least one cart item
-    await expect(cartItems.first()).toBeVisible();
-
-    // Click submit request button
-    const submitButton = page.locator('button:has-text("Submit Request")');
+    const submitButton = page.getByRole("button", { name: "Submit Request", exact: true });
+    await expect(submitButton).toBeEnabled();
     await submitButton.click();
-
-    // Verify confirmation or redirect
-    await expect(page.locator("text=Request submitted")).toBeVisible();
+    await expect(page.getByText("Submitted 1 booking request(s). Vendors have 12 hours to respond.", { exact: true })).toBeVisible();
   });
 
   test("customer can view my events", async ({ page }) => {
     await page.goto("/my-events");
-
-    // Verify page loads
     await expect(page).toHaveURL("/my-events");
-
-    // Verify events list or empty state
-    await expect(
-      page.locator("h1:has-text('My Events'), text=No events found")
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "My Bookings", exact: true })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Event list", exact: true })).toBeVisible();
   });
 });

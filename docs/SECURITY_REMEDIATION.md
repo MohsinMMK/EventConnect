@@ -92,6 +92,10 @@ PostHog compression APIs against Node zlib for empty, Unicode, and replay payloa
   subscriptions use the React external-store API; internal navigation uses Link.
 - Refunds retain existing percentages and rounding, but retained funds are derived
   from total minus refund so odd minor-unit amounts cannot create extra money.
+- Booking submission now passes full vendor UUIDs and awaits a confirmed server
+  result. The cart preserves items on failure/rejection, prevents duplicate clicks
+  while pending, and removes only the submitted snapshot after success. Six new
+  regressions cover these behaviors without external booking calls.
 - Existing tests now match hour-based refund policy and current authentication,
   cancellation, validation, and result contracts. Meaningful negative and boundary
   tests were added. No test was excluded to obtain a passing result.
@@ -102,11 +106,13 @@ PostHog compression APIs against Node zlib for empty, Unicode, and replay payloa
   request contexts for concurrent reads instead of cancelling page navigations.
   Anonymous route/public-render checks are named for what they actually test;
   they do not claim authenticated role separation or CSRF mutation coverage.
+  Customer/vendor tests use current accessible UI names, routes, and the inline
+  cart; two data-dependent skips are replaced by explicit fixture requirements.
 
 ## Verification and remaining release gates
 
 Node 22 and Bun 1.3.14 were used. Frozen Bun installation, eight audit/compression
-checks, **228 Vitest tests across 17 files**, ESLint, TypeScript, production build,
+checks, **234 Vitest tests across 19 files**, ESLint, TypeScript, production build,
 and actionlint 1.7.12 pass locally.
 
 Coverage executes but fails existing thresholds: lines 13.36%, statements 13.17%,
@@ -115,10 +121,14 @@ additional application coverage; the gate is retained. CI has no running Supabas
 fixture service, and Playwright's positive customer/vendor flows require seeded
 accounts/data; `auth.setup.ts` is not configured as a project dependency. Those
 flows cannot establish authenticated end-to-end release readiness in the current
-fixture environment. No migrations or real account provisioning were performed. The isolated Chromium
-security smoke suite passes 6/6; the complete local suite still fails its nine
-positive authenticated/fixture flows and retains the existing expiration skip.
-Those skips were not introduced by this patch.
+fixture environment. No migrations or real account provisioning were performed.
+The isolated Chromium security smoke suite passes 6/6; the complete local suite
+still fails its nine positive authenticated/fixture flows and retains the existing
+expiration skip. That skip was not introduced by this patch. Lifecycle prototypes
+still do not exercise vendor acceptance/payment, real cancellation/refund, or
+persisted 12-hour expiry. Cancellation UI currently contains a placeholder
+callback; completing these product/fixture flows requires separately scoped work,
+not a relabelled pass.
 
 On commit b687132, both hosted secret scans passed. CodeQL extracted successfully,
 but upload failed on repository entitlement; its preserved SARIF contains zero
@@ -126,8 +136,11 @@ results. The completed OWASP scan produced all eight report formats and flagged
 fflate 0.4.9: the NVD range includes that version even though the reviewed
 [GHSA-px8p-9vwx-vf98](https://github.com/advisories/GHSA-px8p-9vwx-vf98)
 identifies it as fixed. The installed package is now 0.8.3, outside that NVD range,
-with no suppression file or lower CVSS gate. PostHog's three imported compression
-APIs are compatible and regression-tested; its prebuilt embedded bundle is not
+with no suppression file or lower CVSS gate. The completed follow-up on bbf8482
+scanned 22,717 dependencies with zero vulnerabilities and zero suppressions; all
+eight OWASP reports were preserved. Its CodeQL PR diff-informed SARIF also had
+zero results, with upload still blocked by entitlement. PostHog's three imported
+compression APIs are compatible and regression-tested; its prebuilt embedded bundle is not
 rewritten. Hosted follow-up results must be checked for the exact PR head.
 
 A replacement for Next's fast-glob dependency was investigated but rejected:
