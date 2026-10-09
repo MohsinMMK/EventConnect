@@ -70,18 +70,20 @@ export function calculateCustomerRefund(
 
   // 24-48 hours before event: 50% refund
   if (hoursBeforeEvent >= 24) {
+    const refundAmount = Math.round(totalPaid * 0.5);
     return {
-      refundAmount: Math.round(totalPaid * 0.5),
-      retainedAmount: Math.round(totalPaid * 0.5),
+      refundAmount,
+      retainedAmount: totalPaid - refundAmount,
       refundPercent: 50,
     };
   }
 
   // <24 hours but event hasn't happened: 25% refund
   if (hoursBeforeEvent > 0) {
+    const refundAmount = Math.round(totalPaid * 0.25);
     return {
-      refundAmount: Math.round(totalPaid * 0.25),
-      retainedAmount: Math.round(totalPaid * 0.75),
+      refundAmount,
+      retainedAmount: totalPaid - refundAmount,
       refundPercent: 25,
     };
   }

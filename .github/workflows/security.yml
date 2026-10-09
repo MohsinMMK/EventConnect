@@ -39,7 +39,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Verify audit failure propagation
-        run: node --test scripts/security-audit.test.mjs
+        run: node --test scripts/security-audit.test.mjs scripts/security-dependencies.test.mjs
 
       - name: Audit Bun and npm lockfiles, including production dependencies
         run: bun run security:audit

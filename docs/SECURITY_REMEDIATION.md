@@ -17,6 +17,8 @@ Advisories and npm registry checked on 2026-10-09 UTC.
 | DOMPurify | 3.3.1 | 3.4.16 |
 | PostCSS | 8.5.6 | 8.5.23 |
 | Vite | 7.3.1 | 7.3.7 |
+| fflate | 0.4.9 | 0.8.3 (compatible compression APIs verified) |
+| @vitest/coverage-v8 | Missing | 4.1.11 (matches Vitest) |
 | protobufjs | 7.5.4 | Removed from telemetry dependency tree |
 
 Compatible transitive security updates were applied with npm audit fix (without
@@ -53,7 +55,9 @@ Next.js 16 project.
 another fails. JSON and diagnostic artifacts go to `reports/audit/`. npm reports
 all severities and fails on high/critical; Bun gates all severities. Tool/registry
 errors fail the command. Four isolated subprocess tests validate failure
-propagation and continued report generation: `node --test scripts/security-audit.test.mjs`.
+propagation and continued report generation. Four additional tests verify the
+PostHog compression APIs against Node zlib for empty, Unicode, and replay payloads:
+`node --test scripts/security-audit.test.mjs scripts/security-dependencies.test.mjs`.
 
 ## Scanner changes and remaining setup gate
 
@@ -76,20 +80,63 @@ propagation and continued report generation: `node --test scripts/security-audit
   feature/entitlement and enable it if approved. No account setting was changed.
   [GitHub enablement guidance](https://docs.github.com/en/code-security/reference/code-scanning/troubleshoot-analysis-errors/private-repository-enablement).
 
-## Regression baseline
+## Application and release-check repairs
 
-Node 22 and Bun 1.3.14 were used. Frozen Bun installation and four audit-runner
-tests pass. Original Vitest has 168 passed and 14 failed; the updated tree has
-the exact same failed test names and counts. Original and updated typecheck have
-the same ten test-only diagnostics. Original lint has three errors and six
-warnings; updated lint has seven errors and six warnings because newer React
-Hooks rules expose four additional existing effect patterns. These source/test
-issues are outside this dependency/scanner patch and remain release gates.
-The Next.js 16.3.8 production bundle compiled successfully; the build then
-failed its TypeScript stage on those same ten test diagnostics.
-Both workflows pass actionlint 1.7.12. Executing the pinned OWASP Docker image
-with `--version` confirms Dependency-Check 13.0.0 and its CLI entrypoint; a full
-OWASP/NVD scan still requires hosted execution.
+- Stripe Connect status/link refresh now require an authenticated vendor and reject
+  a mismatched identity before database or Stripe access. Existing RLS already
+  restricts vendor profile reads; a deployed cross-vendor exploit was not proven.
+  The onboarding `connected=true` query selects a step, while only server-confirmed
+  charges/payout status marks verification complete.
+- Async review/message loaders ignore obsolete responses and preserve retries,
+  pagination, conversation state, and booking eligibility. Reduced-motion
+  subscriptions use the React external-store API; internal navigation uses Link.
+- Refunds retain existing percentages and rounding, but retained funds are derived
+  from total minus refund so odd minor-unit amounts cannot create extra money.
+- Existing tests now match hour-based refund policy and current authentication,
+  cancellation, validation, and result contracts. Meaningful negative and boundary
+  tests were added. No test was excluded to obtain a passing result.
+- CI installs Node 22 consistently, the matching V8 coverage provider, and both
+  configured Playwright browsers plus Linux system dependencies. Coverage artifacts
+  survive a failed threshold check. Coverage thresholds remain unchanged.
+
+## Verification and remaining release gates
+
+Node 22 and Bun 1.3.14 were used. Frozen Bun installation, eight audit/compression
+checks, **228 Vitest tests across 17 files**, ESLint, TypeScript, production build,
+and actionlint 1.7.12 pass locally.
+
+Coverage executes but fails existing thresholds: lines 13.36%, statements 13.17%,
+functions 13.92%, branches 9.33%; required 70%, 70%, 70%, 60%. This requires broad
+additional application coverage; the gate is retained. CI has no running Supabase
+fixture service, and Playwright's positive customer/vendor flows require seeded
+accounts/data; `auth.setup.ts` is not configured as a project dependency. Those
+flows cannot establish authenticated end-to-end release readiness in the current
+fixture environment. No migrations or real account provisioning were performed.
+
+On commit b687132, both hosted secret scans passed. CodeQL extracted successfully,
+but upload failed on repository entitlement; its preserved SARIF contains zero
+results. The completed OWASP scan produced all eight report formats and flagged
+fflate 0.4.9: the NVD range includes that version even though the reviewed
+[GHSA-px8p-9vwx-vf98](https://github.com/advisories/GHSA-px8p-9vwx-vf98)
+identifies it as fixed. The installed package is now 0.8.3, outside that NVD range,
+with no suppression file or lower CVSS gate. PostHog's three imported compression
+APIs are compatible and regression-tested; its prebuilt embedded bundle is not
+rewritten. Hosted follow-up results must be checked for the exact PR head.
+
+A replacement for Next's fast-glob dependency was investigated but rejected:
+substituting a different glob engine changes directory matching and could change
+lint coverage. The supported upstream dependency chain and its failing advisory
+gate are retained until a compatible reviewed fix is available.
+
+For this personally owned private repository, CodeQL enablement requires an owner
+entitlement decision. Official guidance requires an organization on Team or
+Enterprise with GitHub Code Security for private repositories. Code Security is
+listed at $30 USD per active committer per month, plus the underlying plan; see
+[GitHub security plans](https://github.com/security/plans) and
+[GitHub billing guidance](https://docs.github.com/en/billing/concepts/product-billing/github-advanced-security).
+Settings → Security and quality → Advanced Security → Code Security is the relevant
+owner control. Do not enable default setup alongside this advanced workflow.
+No repository transfer, visibility change, paid feature, or account setting was changed.
 
 PR #1 is not included or merged. It changes runner assignments in these same
 workflow files and must be rebased/reviewed separately. This change retains

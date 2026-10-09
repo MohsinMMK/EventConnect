@@ -188,7 +188,6 @@ export function setUserProperties(properties: UserProperties): void {
   }
 
   try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     posthog.people.set(properties as any);
   } catch (error) {
     logger.error("Failed to set user properties", error as Error);

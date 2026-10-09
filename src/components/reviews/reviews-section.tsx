@@ -12,7 +12,12 @@ interface ReviewsSectionProps {
   userRole: "customer" | "vendor";
 }
 
-export function ReviewsSection({ bookingId, userRole }: ReviewsSectionProps) {
+export function ReviewsSection(props: ReviewsSectionProps) {
+  // A different booking needs fresh state before any of its requests complete.
+  return <BookingReviewsSection key={props.bookingId} {...props} />;
+}
+
+function BookingReviewsSection({ bookingId, userRole }: ReviewsSectionProps) {
   const [eligibility, setEligibility] = useState<EligibilityResult | null>(
     null
   );
@@ -20,48 +25,53 @@ export function ReviewsSection({ bookingId, userRole }: ReviewsSectionProps) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchEligibilityAndStatus = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-
-    try {
-      // Fetch eligibility and status in parallel
+  const fetchEligibilityAndStatus = useCallback((signal?: AbortSignal) => {
+    const request = async () => {
       const [eligibilityRes, statusRes] = await Promise.all([
-        fetch(`/api/reviews/eligibility?bookingId=${bookingId}`),
-        fetch(`/api/reviews/status?bookingId=${bookingId}`),
+        fetch(`/api/reviews/eligibility?bookingId=${bookingId}`, { signal }),
+        fetch(`/api/reviews/status?bookingId=${bookingId}`, { signal }),
       ]);
 
       if (!eligibilityRes.ok) {
         const errData = await eligibilityRes.json();
         throw new Error(errData.error || "Failed to check eligibility");
       }
-
       if (!statusRes.ok) {
         const errData = await statusRes.json();
         throw new Error(errData.error || "Failed to fetch review status");
       }
 
-      const eligibilityData = await eligibilityRes.json();
-      const statusData = await statusRes.json();
+      return {
+        eligibility: await eligibilityRes.json() as EligibilityResult,
+        status: await statusRes.json() as ReviewStatus,
+      };
+    };
 
-      setEligibility(eligibilityData);
-      setStatus(statusData);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to load review data"
-      );
-    } finally {
-      setIsLoading(false);
-    }
+    return request()
+      .then((data) => {
+        if (signal?.aborted) return;
+        setEligibility(data.eligibility);
+        setStatus(data.status);
+      })
+      .catch((err: unknown) => {
+        if (signal?.aborted) return;
+        setError(err instanceof Error ? err.message : "Failed to load review data");
+      })
+      .finally(() => {
+        if (!signal?.aborted) setIsLoading(false);
+      });
   }, [bookingId]);
 
   useEffect(() => {
-    fetchEligibilityAndStatus();
+    const controller = new AbortController();
+    void fetchEligibilityAndStatus(controller.signal);
+    return () => controller.abort();
   }, [fetchEligibilityAndStatus]);
 
-  const handleReviewSubmitted = () => {
-    // Refresh status after submission
-    fetchEligibilityAndStatus();
+  const refreshReviews = () => {
+    setIsLoading(true);
+    setError(null);
+    void fetchEligibilityAndStatus();
   };
 
   // Loading state
@@ -112,7 +122,7 @@ export function ReviewsSection({ bookingId, userRole }: ReviewsSectionProps) {
           <div className="rounded-lg bg-rose-50 p-4 text-center">
             <p className="text-sm text-rose-600">{error}</p>
             <button
-              onClick={fetchEligibilityAndStatus}
+              onClick={refreshReviews}
               className="mt-2 text-sm font-medium text-rose-700 hover:text-rose-800"
             >
               Try again
@@ -178,7 +188,7 @@ export function ReviewsSection({ bookingId, userRole }: ReviewsSectionProps) {
       {eligibility?.canReview && (
         <ReviewForm
           bookingId={bookingId}
-          onSubmitted={handleReviewSubmitted}
+          onSubmitted={refreshReviews}
         />
       )}
 

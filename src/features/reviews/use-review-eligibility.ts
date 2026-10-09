@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
-import type { ReviewEntity, DoubleBlindStatus } from "@/services/reviews";
+import type { DoubleBlindStatus, ReviewEligibilityResult } from "@/services/reviews";
 
 interface UseReviewEligibilityOptions {
   bookingId: string;
@@ -27,43 +27,67 @@ export function useReviewEligibility({
   const [reason, setReason] = useState<string | undefined>();
   const [hasAlreadyReviewed, setHasAlreadyReviewed] = useState(false);
   const [reviewStatus, setReviewStatus] = useState<DoubleBlindStatus | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(Boolean(bookingId && userId));
 
-  const supabase = createBrowserSupabaseClient();
+  const supabase = useMemo(() => createBrowserSupabaseClient(), []);
+  const [scope, setScope] = useState({ bookingId, userId });
+  const activeRequest = useRef<AbortController | null>(null);
 
-  const fetchEligibility = useCallback(async () => {
-    if (!bookingId || !userId) return;
+  // Reset during render so another booking/user never displays stale eligibility.
+  if (scope.bookingId !== bookingId || scope.userId !== userId) {
+    setScope({ bookingId, userId });
+    setCanReview(false);
+    setReason(undefined);
+    setHasAlreadyReviewed(false);
+    setReviewStatus(null);
+    setIsLoading(Boolean(bookingId && userId));
+  }
 
-    setIsLoading(true);
-    try {
-      // Check eligibility
+  const fetchEligibility = useCallback((signal = activeRequest.current?.signal) => {
+    if (!bookingId || !userId) return Promise.resolve();
+
+    const request = async () => {
       const eligibilityRes = await fetch(
-        `/api/reviews/eligibility?bookingId=${bookingId}`
+        `/api/reviews/eligibility?bookingId=${bookingId}`,
+        { signal }
       );
-      
-      if (eligibilityRes.ok) {
-        const eligibility = await eligibilityRes.json();
-        setCanReview(eligibility.canReview);
-        setReason(eligibility.reason);
-        setHasAlreadyReviewed(eligibility.hasAlreadyReviewed);
-      }
+      return eligibilityRes.ok
+        ? await eligibilityRes.json() as ReviewEligibilityResult
+        : null;
+    };
 
-      // Get review status
-      const statusRes = await fetch(`/api/reviews/status?bookingId=${bookingId}`);
-      
-      if (statusRes.ok) {
-        const status = await statusRes.json();
-        setReviewStatus(status);
-      }
-    } catch (err) {
-      console.error("Failed to fetch review eligibility:", err);
-    } finally {
-      setIsLoading(false);
-    }
+    return request()
+      .then(async (eligibility) => {
+        if (signal?.aborted) return null;
+        if (eligibility) {
+          setCanReview(eligibility.canReview);
+          setReason(eligibility.reason);
+          setHasAlreadyReviewed(eligibility.hasAlreadyReviewed);
+        }
+        const statusRes = await fetch(`/api/reviews/status?bookingId=${bookingId}`, { signal });
+        return statusRes.ok ? await statusRes.json() as DoubleBlindStatus : null;
+      })
+      .then((status) => {
+        if (!signal?.aborted && status) setReviewStatus(status);
+      })
+      .catch((err: unknown) => {
+        if (signal?.aborted) return;
+        console.error("Failed to fetch review eligibility:", err);
+      })
+      .finally(() => {
+        if (!signal?.aborted) setIsLoading(false);
+      });
   }, [bookingId, userId]);
+
+  const refresh = useCallback(async () => {
+    if (!bookingId || !userId) return;
+    setIsLoading(true);
+    await fetchEligibility();
+  }, [bookingId, userId, fetchEligibility]);
 
   const submitReview = useCallback(
     async (rating: number, comment?: string) => {
+      const signal = activeRequest.current?.signal;
       const response = await fetch("/api/reviews", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -75,17 +99,19 @@ export function useReviewEligibility({
         throw new Error(error.message || "Failed to submit review");
       }
 
-      // Refresh eligibility after submission
-      await fetchEligibility();
+      // Do not refresh an obsolete booking after the submission completes.
+      if (!signal?.aborted) await refresh();
     },
-    [bookingId, fetchEligibility]
+    [bookingId, refresh]
   );
 
   // Subscribe to review changes
   useEffect(() => {
-    if (!bookingId) return;
+    if (!bookingId || !userId) return;
 
-    fetchEligibility();
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    void fetchEligibility(controller.signal);
 
     const channel = supabase
       .channel(`reviews:${bookingId}`)
@@ -99,7 +125,7 @@ export function useReviewEligibility({
         },
         () => {
           // Refresh status when a new review is added
-          fetchEligibility();
+          if (!controller.signal.aborted) void refresh();
         }
       )
       .on(
@@ -112,15 +138,17 @@ export function useReviewEligibility({
         },
         () => {
           // Refresh status when a review is updated (revealed)
-          fetchEligibility();
+          if (!controller.signal.aborted) void refresh();
         }
       )
       .subscribe();
 
     return () => {
+      controller.abort();
+      if (activeRequest.current === controller) activeRequest.current = null;
       void supabase.removeChannel(channel);
     };
-  }, [bookingId, fetchEligibility, supabase]);
+  }, [bookingId, userId, fetchEligibility, refresh, supabase]);
 
   return {
     canReview,
@@ -129,6 +157,6 @@ export function useReviewEligibility({
     reviewStatus,
     isLoading,
     submitReview,
-    refresh: fetchEligibility,
+    refresh,
   };
 }

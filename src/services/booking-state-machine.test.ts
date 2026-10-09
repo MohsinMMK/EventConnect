@@ -23,12 +23,12 @@ describe("Booking State Machine", () => {
       expect(BookingStateMachine.canTransition("PENDING", "ACCEPTED")).toBe(true);
       expect(BookingStateMachine.canTransition("PENDING", "REJECTED")).toBe(true);
       expect(BookingStateMachine.canTransition("PENDING", "EXPIRED_12H")).toBe(true);
+      expect(BookingStateMachine.canTransition("PENDING", "CUSTOMER_CANCELLED")).toBe(true);
     });
 
     it("should not allow invalid transitions from PENDING", () => {
       expect(BookingStateMachine.canTransition("PENDING", "PAID")).toBe(false);
       expect(BookingStateMachine.canTransition("PENDING", "COMPLETED")).toBe(false);
-      expect(BookingStateMachine.canTransition("PENDING", "CUSTOMER_CANCELLED")).toBe(false);
     });
 
     it("should allow valid transitions from ACCEPTED", () => {
@@ -147,7 +147,8 @@ describe("Booking State Machine", () => {
       expect(allowed).toContain("ACCEPTED");
       expect(allowed).toContain("REJECTED");
       expect(allowed).toContain("EXPIRED_12H");
-      expect(allowed).toHaveLength(3);
+      expect(allowed).toContain("CUSTOMER_CANCELLED");
+      expect(allowed).toHaveLength(4);
     });
 
     it("should return empty array for terminal states", () => {
