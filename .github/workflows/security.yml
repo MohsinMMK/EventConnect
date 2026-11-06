@@ -1,13 +1,13 @@
 name: Security Scan
 
+# Manual only, to avoid spending Actions minutes on a schedule or on every push.
+# Run it from the Actions tab, or with: gh workflow run security.yml
+#
+# CodeQL is not included: code scanning is not enabled on this private repository.
+# A passing run does not mean there are no vulnerabilities. The audit and OWASP
+# steps report findings without failing, so read the log and the report artifact.
 on:
-  schedule:
-    # Run daily at 2 AM UTC
-    - cron: "0 2 * * *"
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
 
 jobs:
   dependency-scan:
@@ -34,36 +34,19 @@ jobs:
           project: "EventConnect"
           path: "."
           format: "HTML"
+          # npm audit above replaces the Node Audit analyzer, which errors out here.
+          # The project has no Yarn lockfile, and Yarn is not installed.
           args: >
             --enableRetired
+            --disableNodeAudit
+            --disableYarnAudit
 
       - name: Upload OWASP report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: dependency-check-report
           path: reports/
-
-  code-scan:
-    name: Code Security Scan
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: read
-      security-events: write
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Initialize CodeQL
-        uses: github/codeql-action/init@v3
-        with:
-          languages: typescript, javascript
-
-      - name: Autobuild
-        uses: github/codeql-action/autobuild@v3
-
-      - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@v3
 
   secrets-scan:
     name: Secrets Detection
@@ -74,10 +57,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      # No base or head: on a manual run the action scans the full git history.
+      # Setting them to the same commit makes the action exit with an error.
       - name: TruffleHog Secrets Scanner
         uses: trufflesecurity/trufflehog@main
         with:
           path: ./
-          base: ${{ github.event.repository.default_branch }}
-          head: HEAD
           extra_args: --debug --only-verified
