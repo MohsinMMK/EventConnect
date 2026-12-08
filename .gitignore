@@ -4,6 +4,11 @@
 # next
 /.next
 /out
+/reports
+/coverage
+/playwright-report
+/test-results
+/playwright/.auth
 
 # logs
 npm-debug.log*

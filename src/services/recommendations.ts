@@ -433,7 +433,6 @@ export async function getTrendingVendors(
   }>();
 
   for (const booking of bookings) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const vendor = booking.vendor as any;
     
     if (city && !(vendor as unknown as { service_areas: string[] }).service_areas?.includes(city)) {

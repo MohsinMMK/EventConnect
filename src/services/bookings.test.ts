@@ -30,7 +30,7 @@ describe("Booking Services", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-03-01T10:00:00Z"));
-    vi.mocked(createSupabaseServerClient).mockResolvedValue(mockSupabase as unknown as ReturnType<typeof createSupabaseServerClient>);
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(mockSupabase as unknown as Awaited<ReturnType<typeof createSupabaseServerClient>>);
   });
 
   afterEach(() => {

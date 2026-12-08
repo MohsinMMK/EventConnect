@@ -103,7 +103,7 @@ export async function initiateConnectOnboarding(input: unknown): Promise<Connect
 /**
  * Check Connect onboarding status
  */
-export async function getConnectOnboardingStatus(userId: string): Promise<{
+export async function getConnectOnboardingStatus(userId?: string): Promise<{
   success: boolean;
   accountId?: string;
   isOnboardingComplete: boolean;
@@ -115,7 +115,11 @@ export async function getConnectOnboardingStatus(userId: string): Promise<{
   error?: string;
 }> {
   try {
-    const vendor = await getVendorByUserId(userId);
+    const user = await requireVendor();
+    if (userId !== undefined && userId !== user.id) {
+      return { success: false, isOnboardingComplete: false, error: "Unauthorized" };
+    }
+    const vendor = await getVendorByUserId(user.id);
     if (!vendor) {
       return { success: false, isOnboardingComplete: false, error: "Vendor not found" };
     }
@@ -157,7 +161,11 @@ export async function refreshConnectLink(
   returnUrl: string
 ): Promise<ConnectOnboardingResult> {
   try {
-    const vendor = await getVendorByUserId(userId);
+    const user = await requireVendor();
+    if (userId !== user.id) {
+      return { success: false, error: "Unauthorized" };
+    }
+    const vendor = await getVendorByUserId(user.id);
     if (!vendor?.stripeConnectAccountId) {
       return { success: false, error: "No Connect account found" };
     }

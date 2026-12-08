@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import type { MessageEntity } from "@/types/domain";
 
@@ -28,50 +28,72 @@ export function useMessagesRealtime({
   onNewMessage,
 }: UseMessagesRealtimeOptions): UseMessagesRealtimeReturn {
   const [messages, setMessages] = useState<MessageEntity[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(Boolean(bookingId));
   const [hasMore, setHasMore] = useState(false);
   const [nextCursor, setNextCursor] = useState<string | undefined>();
   const [unreadCount, setUnreadCount] = useState(0);
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const supabase = createBrowserSupabaseClient();
+  const supabase = useMemo(() => createBrowserSupabaseClient(), []);
+  const [scope, setScope] = useState({ bookingId, currentUserId });
+  const activeRequest = useRef<AbortController | null>(null);
 
-  // Fetch initial messages
-  const fetchMessages = useCallback(async (cursor?: string) => {
-    try {
-      setIsLoading(true);
-      setError(null);
+  // Reset before rendering a different conversation or user's unread state.
+  if (scope.bookingId !== bookingId || scope.currentUserId !== currentUserId) {
+    setScope({ bookingId, currentUserId });
+    setMessages([]);
+    setIsLoading(Boolean(bookingId));
+    setHasMore(false);
+    setNextCursor(undefined);
+    setUnreadCount(0);
+    setIsSending(false);
+    setError(null);
+  }
 
+  // Fetch initial messages. Loading is initialized/reset with the conversation;
+  // pagination starts loading in its event handler instead of in this effect path.
+  const fetchMessages = useCallback((cursor?: string, signal = activeRequest.current?.signal) => {
+    const request = async () => {
       const response = await fetch(
-        `/api/messages?bookingId=${bookingId}${cursor ? `&cursor=${cursor}` : ""}`
+        `/api/messages?bookingId=${bookingId}${cursor ? `&cursor=${cursor}` : ""}`,
+        { signal }
       );
+      if (!response.ok) throw new Error("Failed to fetch messages");
+      return await response.json() as {
+        messages: MessageEntity[];
+        hasMore: boolean;
+        nextCursor?: string;
+      };
+    };
 
-      if (!response.ok) {
-        throw new Error("Failed to fetch messages");
-      }
-
-      const data = await response.json();
-
-      if (cursor) {
-        // Prepend older messages
-        setMessages((prev) => [...data.messages, ...prev]);
-      } else {
-        setMessages(data.messages);
-      }
-
-      setHasMore(data.hasMore);
-      setNextCursor(data.nextCursor);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to fetch messages");
-    } finally {
-      setIsLoading(false);
-    }
+    return request()
+      .then((data) => {
+        if (signal?.aborted) return;
+        if (cursor) {
+          // Prepend older messages.
+          setMessages((prev) => [...data.messages, ...prev]);
+        } else {
+          setMessages(data.messages);
+        }
+        setError(null);
+        setHasMore(data.hasMore);
+        setNextCursor(data.nextCursor);
+      })
+      .catch((err: unknown) => {
+        if (signal?.aborted) return;
+        setError(err instanceof Error ? err.message : "Failed to fetch messages");
+      })
+      .finally(() => {
+        if (!signal?.aborted) setIsLoading(false);
+      });
   }, [bookingId]);
 
   // Load more (pagination)
   const loadMore = useCallback(async () => {
     if (!hasMore || !nextCursor || isLoading) return;
+    setIsLoading(true);
+    setError(null);
     await fetchMessages(nextCursor);
   }, [hasMore, nextCursor, isLoading, fetchMessages]);
 
@@ -79,6 +101,7 @@ export function useMessagesRealtime({
   const sendMessage = useCallback(async (content: string) => {
     if (!content.trim() || isSending) return;
 
+    const signal = activeRequest.current?.signal;
     const trimmedContent = content.trim();
     const optimisticId = `temp-${Date.now()}`;
     
@@ -107,22 +130,25 @@ export function useMessagesRealtime({
       }
 
       const newMessage = await response.json();
+      if (signal?.aborted) return;
 
       // Replace optimistic message with real one
       setMessages((prev) =>
         prev.map((msg) => (msg.id === optimisticId ? newMessage : msg))
       );
     } catch (err) {
+      if (signal?.aborted) return;
       // Remove optimistic message on error
       setMessages((prev) => prev.filter((msg) => msg.id !== optimisticId));
       setError(err instanceof Error ? err.message : "Failed to send message");
     } finally {
-      setIsSending(false);
+      if (!signal?.aborted) setIsSending(false);
     }
   }, [bookingId, currentUserId, isSending]);
 
   // Mark messages as read
   const markAsRead = useCallback(async () => {
+    const signal = activeRequest.current?.signal;
     try {
       await fetch("/api/messages/read", {
         method: "POST",
@@ -130,6 +156,7 @@ export function useMessagesRealtime({
         body: JSON.stringify({ bookingId }),
       });
 
+      if (signal?.aborted) return;
       setUnreadCount(0);
       setMessages((prev) =>
         prev.map((msg) =>
@@ -141,12 +168,24 @@ export function useMessagesRealtime({
     }
   }, [bookingId, currentUserId]);
 
-  // Subscribe to realtime messages
+  // Requests belong to the conversation, independently of callback/subscription changes.
   useEffect(() => {
     if (!bookingId) return;
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    void fetchMessages(undefined, controller.signal);
 
-    // Fetch initial messages
-    fetchMessages();
+    return () => {
+      controller.abort();
+      if (activeRequest.current === controller) activeRequest.current = null;
+    };
+  }, [bookingId, currentUserId, fetchMessages]);
+
+  // Subscribe to realtime messages.
+  useEffect(() => {
+    if (!bookingId) return;
+    let active = true;
+    const signal = activeRequest.current?.signal;
 
     // Subscribe to new messages
     const channel = supabase
@@ -160,6 +199,7 @@ export function useMessagesRealtime({
           filter: `booking_id=eq.${bookingId}`,
         },
         (payload) => {
+          if (!active || signal?.aborted) return;
           const newMessage: MessageEntity = {
             id: payload.new.id,
             bookingId: payload.new.booking_id,
@@ -207,6 +247,7 @@ export function useMessagesRealtime({
           filter: `booking_id=eq.${bookingId}`,
         },
         (payload) => {
+          if (!active || signal?.aborted) return;
           setMessages((prev) =>
             prev.map((msg) =>
               msg.id === payload.new.id
@@ -219,28 +260,34 @@ export function useMessagesRealtime({
       .subscribe();
 
     return () => {
+      active = false;
       void supabase.removeChannel(channel);
     };
-  }, [bookingId, currentUserId, fetchMessages, onNewMessage, supabase]);
+  }, [bookingId, currentUserId, onNewMessage, supabase]);
 
   // Get unread count on mount
   useEffect(() => {
+    if (!bookingId) return;
+    const controller = new AbortController();
     const fetchUnreadCount = async () => {
       try {
         const response = await fetch(
-          `/api/messages/unread?bookingId=${bookingId}`
+          `/api/messages/unread?bookingId=${bookingId}`,
+          { signal: controller.signal }
         );
         if (response.ok) {
           const data = await response.json();
-          setUnreadCount(data.count);
+          if (!controller.signal.aborted) setUnreadCount(data.count);
         }
       } catch (err) {
+        if (controller.signal.aborted) return;
         console.error("Failed to fetch unread count:", err);
       }
     };
 
-    fetchUnreadCount();
-  }, [bookingId]);
+    void fetchUnreadCount();
+    return () => controller.abort();
+  }, [bookingId, currentUserId]);
 
   return {
     messages,

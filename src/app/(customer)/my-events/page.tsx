@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { EventStackCard } from "@/components/shared/event-stack-card";
@@ -37,12 +38,12 @@ export default async function MyEventsPage() {
         {events.length === 0 ? (
           <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center">
             <p className="text-zinc-600">No events yet.</p>
-            <a
+            <Link
               href="/explore"
               className="mt-2 inline-block text-sm text-sky-600 hover:underline"
             >
               Explore vendors to create your first event
-            </a>
+            </Link>
           </div>
         ) : (
           await Promise.all(

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { calculateSplitPayout, calculateCustomerRefund, type PaymentBreakdown } from "./payments";
+import { calculateSplitPayout, calculateCustomerRefund } from "./payments";
 
 describe("Payment Services", () => {
   describe("calculateSplitPayout", () => {
@@ -62,96 +62,59 @@ describe("Payment Services", () => {
     });
   });
 
+  // Hour-based contract documented in docs/SHARED_PATTERNS.md, Refund Tier Calculation.
   describe("calculateCustomerRefund", () => {
-    it("should give 100% refund when cancelled > 14 days before event", () => {
-      const result = calculateCustomerRefund(100000, 15);
-
-      expect(result.refundAmount).toBe(100000);
-      expect(result.retainedAmount).toBe(0);
-      expect(result.refundPercent).toBe(100);
+    it.each([
+      [49, 100, 100000, 0],
+      [48, 50, 50000, 50000],
+      [36, 50, 50000, 50000],
+      [24, 50, 50000, 50000],
+      [23, 25, 25000, 75000],
+      [1, 25, 25000, 75000],
+      [0, 0, 0, 100000],
+      [-1, 0, 0, 100000],
+    ])("at %i hours before the event returns %i%% refund", (hours, percent, refund, retained) => {
+      expect(calculateCustomerRefund(100000, hours)).toEqual({
+        refundAmount: refund,
+        retainedAmount: retained,
+        refundPercent: percent,
+      });
     });
 
-    it("should give 85% refund exactly 14 days before event", () => {
-      const result = calculateCustomerRefund(100000, 14);
-
-      expect(result.refundAmount).toBe(85000);
-      expect(result.retainedAmount).toBe(15000);
-      expect(result.refundPercent).toBe(85);
+    it("rounds fractional minor-unit amounts in the partial-refund tier", () => {
+      expect(calculateCustomerRefund(99999, 12)).toEqual({
+        refundAmount: 25000,
+        retainedAmount: 74999,
+        refundPercent: 25,
+      });
     });
 
-    it("should give 85% refund when cancelled 7-14 days before event", () => {
-      const result = calculateCustomerRefund(100000, 10);
-
-      expect(result.refundAmount).toBe(85000);
-      expect(result.retainedAmount).toBe(15000);
-      expect(result.refundPercent).toBe(85);
+    it.each([
+      [1, 24, 0.5],
+      [99999, 24, 0.5],
+      [100001, 24, 0.5],
+      [1, 1, 0.25],
+      [2, 1, 0.25],
+      [99999, 23, 0.25],
+      [100002, 23, 0.25],
+    ])("conserves total %i at %i hours while retaining refund rounding", (totalPaid, hours, rate) => {
+      const result = calculateCustomerRefund(totalPaid, hours);
+      expect(result.refundAmount).toBe(Math.round(totalPaid * rate));
+      expect(result.refundAmount + result.retainedAmount).toBe(totalPaid);
+      expect(result.retainedAmount).toBeGreaterThanOrEqual(0);
     });
 
-    it("should give 85% refund exactly 7 days before event", () => {
-      const result = calculateCustomerRefund(100000, 7);
-
-      expect(result.refundAmount).toBe(85000);
-      expect(result.retainedAmount).toBe(15000);
-      expect(result.refundPercent).toBe(85);
+    it("handles large amounts in the full-refund tier", () => {
+      expect(calculateCustomerRefund(1000000, 49)).toEqual({
+        refundAmount: 1000000,
+        retainedAmount: 0,
+        refundPercent: 100,
+      });
     });
 
-    it("should give 50% refund when cancelled 2-7 days before event", () => {
-      const result = calculateCustomerRefund(100000, 5);
-
-      expect(result.refundAmount).toBe(50000);
-      expect(result.retainedAmount).toBe(50000);
-      expect(result.refundPercent).toBe(50);
-    });
-
-    it("should give 50% refund exactly 2 days before event", () => {
-      const result = calculateCustomerRefund(100000, 2);
-
-      expect(result.refundAmount).toBe(50000);
-      expect(result.retainedAmount).toBe(50000);
-      expect(result.refundPercent).toBe(50);
-    });
-
-    it("should give 0% refund when cancelled < 2 days before event", () => {
-      const result = calculateCustomerRefund(100000, 1);
-
-      expect(result.refundAmount).toBe(0);
-      expect(result.retainedAmount).toBe(100000);
-      expect(result.refundPercent).toBe(0);
-    });
-
-    it("should give 0% refund exactly on event day", () => {
-      const result = calculateCustomerRefund(100000, 0);
-
-      expect(result.refundAmount).toBe(0);
-      expect(result.retainedAmount).toBe(100000);
-      expect(result.refundPercent).toBe(0);
-    });
-
-    it("should handle fractional amounts correctly", () => {
-      const result = calculateCustomerRefund(1000, 10);
-
-      expect(result.refundAmount).toBe(850); // 85% of 1000
-      expect(result.retainedAmount).toBe(150);
-    });
-
-    it("should handle very large amounts", () => {
-      const result = calculateCustomerRefund(1000000, 15);
-
-      expect(result.refundAmount).toBe(1000000);
-      expect(result.retainedAmount).toBe(0);
-    });
-
-    it("should refund + retained always equal total paid", () => {
-      const totalPaid = 99999;
-      
-      const fullRefund = calculateCustomerRefund(totalPaid, 15);
-      expect(fullRefund.refundAmount + fullRefund.retainedAmount).toBe(totalPaid);
-
-      const partialRefund = calculateCustomerRefund(totalPaid, 10);
-      expect(partialRefund.refundAmount + partialRefund.retainedAmount).toBe(totalPaid);
-
-      const noRefund = calculateCustomerRefund(totalPaid, 1);
-      expect(noRefund.refundAmount + noRefund.retainedAmount).toBe(totalPaid);
+    it.each([49, 48, 24, 23, 1, 0, -1])("refund and retained amounts conserve an even total at %i hours", (hours) => {
+      const result = calculateCustomerRefund(100000, hours);
+      expect(result.refundAmount + result.retainedAmount).toBe(100000);
     });
   });
 });

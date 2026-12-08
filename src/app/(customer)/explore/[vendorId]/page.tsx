@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -184,18 +185,18 @@ export default async function VendorDetailPage({ params }: VendorDetailPageProps
 
             {/* CTA */}
             <div className="flex gap-3 pt-2">
-              <a
+              <Link
                 href={`/explore?date=${new Date().toISOString().split("T")[0]}`}
                 className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
               >
                 Request to Book
-              </a>
-              <a
+              </Link>
+              <Link
                 href="/explore"
                 className="inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm font-medium text-zinc-900 transition hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
               >
                 Back to Explore
-              </a>
+              </Link>
             </div>
           </CardContent>
         </Card>

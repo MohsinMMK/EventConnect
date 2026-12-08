@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useState, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Check, FileText, Shield, Store, Upload, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { updateVendorOnboarding, uploadKYCFile } from "@/app/vendor/onboarding/actions";
 import { SLAContent } from "@/features/auth/sla-content";
-import { initiateConnectOnboarding } from "@/app/(vendor)/actions/stripe-connect";
+import { getConnectOnboardingStatus, initiateConnectOnboarding } from "@/app/(vendor)/actions/stripe-connect";
 import { initiateRazorpayOnboarding } from "@/app/(vendor)/actions/razorpay-onboard";
 import { getCurrentUser } from "@/app/(auth)/actions";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -23,8 +23,18 @@ const steps = [
 ];
 
 export default function VendorOnboardingPage() {
+  return (
+    <Suspense fallback={<div className="mx-auto max-w-3xl py-8">Loading onboarding...</div>}>
+      <VendorOnboardingForm />
+    </Suspense>
+  );
+}
+
+function VendorOnboardingForm() {
   const router = useRouter();
-  const [currentStep, setCurrentStep] = useState(0);
+  const searchParams = useSearchParams();
+  const returnedFromStripe = searchParams.get("connected") === "true";
+  const [currentStep, setCurrentStep] = useState(() => returnedFromStripe ? 3 : 0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formData, setFormData] = useState({
     // Profile
@@ -41,13 +51,13 @@ export default function VendorOnboardingPage() {
     // SLA
     slaAccepted: false,
     // Payouts
-    payoutGateway: "razorpay" as "razorpay" | "stripe",
+    payoutGateway: (returnedFromStripe ? "stripe" : "razorpay") as "razorpay" | "stripe",
     stripeConnected: false,
     stripeAccountId: "",
     razorpayConnected: false,
     razorpayAccountId: "",
   });
-  const [checkingStripe, setCheckingStripe] = useState(false);
+  const [checkingStripe, setCheckingStripe] = useState(returnedFromStripe);
   const [userEmail, setUserEmail] = useState("");
 
   useEffect(() => {
@@ -64,26 +74,6 @@ export default function VendorOnboardingPage() {
       return;
     }
     setFormData({ ...formData, [field]: file });
-  };
-
-  const checkStripeStatus = async () => {
-    setCheckingStripe(true);
-    try {
-      // In a real app we'd get userId from session/context, 
-      // but here we might rely on the fact that if they are here they are logged in.
-      // However, getConnectOnboardingStatus requires userId.
-      // Since this is a client component, we might not have userId easily unless passed in props.
-      // BUT, let's assume valid session for now or that we don't need to pass userId if we fix the action.
-      // Valid point: getConnectOnboardingStatus in stripe-connect.ts implies it takes userId.
-      // Let's rely on a check that doesn't need input if possible, or skip check if we can't.
-      
-      // Actually, let's just use a dummy ID if we haven't refactored getConnectOnboardingStatus yet, 
-      // but we SHOULD refactor it too.
-      // For now, let's skip automatic check on mount if we can't get ID, 
-      // and only rely on the return from 'initiate'.
-    } finally {
-      setCheckingStripe(false);
-    }
   };
 
   const handleConnectRazorpay = async () => {
@@ -139,14 +129,35 @@ export default function VendorOnboardingPage() {
   };
 
   useEffect(() => {
-    // Check for query param from Stripe return
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("connected") === "true") {
-      setFormData(prev => ({ ...prev, stripeConnected: true }));
-      setCurrentStep(3);
-      toast.success("Stripe connection verified!");
-    }
-  }, []);
+    if (!returnedFromStripe) return;
+    let active = true;
+
+    // A return URL only selects the step; Stripe's server status confirms payouts.
+    void getConnectOnboardingStatus()
+      .then((result) => {
+        if (!active) return;
+        if (result.success && result.isOnboardingComplete) {
+          setFormData(prev => ({
+            ...prev,
+            stripeConnected: true,
+            stripeAccountId: result.accountId || "",
+          }));
+          toast.success("Stripe connection verified!");
+        } else if (!result.success) {
+          toast.error(result.error || "Failed to verify Stripe connection");
+        } else {
+          toast.info("Stripe setup is incomplete. Continue onboarding to enable payouts.");
+        }
+      })
+      .catch(() => {
+        if (active) toast.error("Failed to verify Stripe connection");
+      })
+      .finally(() => {
+        if (active) setCheckingStripe(false);
+      });
+
+    return () => { active = false; };
+  }, [returnedFromStripe]);
 
   const handleSubmit = async () => {
     setIsSubmitting(true);

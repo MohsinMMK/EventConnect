@@ -1,70 +1,39 @@
 import { test, expect } from "@playwright/test";
 
+// These positive flows require an authenticated vendor with a seeded pending booking.
 test.describe("Vendor Critical Flows", () => {
+  // CI has no Supabase instance or role fixtures; run with E2E_FIXTURES=1 against a seeded environment.
+  test.skip(!process.env.E2E_FIXTURES, "Requires an authenticated vendor session with a seeded pending booking (set E2E_FIXTURES=1)");
+
   test.beforeEach(async ({ page }) => {
     await page.goto("/vendor/dashboard");
+    await expect(page).toHaveURL("/vendor/dashboard");
   });
 
   test("vendor can view dashboard", async ({ page }) => {
-    // Verify vendor dashboard loads
-    await expect(page).toHaveURL("/vendor/dashboard");
-
-    // Verify dashboard elements
-    await expect(
-      page.locator("h1:has-text('Dashboard'), text=Pending Requests")
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Vendor Dashboard", exact: true })).toBeVisible();
+    await expect(page.getByRole("list", { name: "All bookings", exact: true })).toBeVisible();
   });
 
-  test("vendor can view and respond to booking requests", async ({ page }) => {
-    // Look for pending requests section
-    const pendingSection = page.locator("text=Pending Requests");
-    await expect(pendingSection).toBeVisible();
-
-    // Check if there are any pending requests
-    const requestCards = page.locator('[data-testid="booking-request-card"]');
-
-    // If no requests, skip detailed test
-    const count = await requestCards.count();
-    if (count === 0) {
-      test.skip();
-      return;
-    }
-
-    // Click on first request
-    await requestCards.first().click();
-
-    // Verify request detail page
-    await expect(page).toHaveURL(/\/vendor\/bookings\//);
-
-    // Verify accept and reject buttons
-    const acceptButton = page.locator('button:has-text("Accept")');
-    const rejectButton = page.locator('button:has-text("Decline")');
-
-    await expect(acceptButton).toBeVisible();
-    await expect(rejectButton).toBeVisible();
+  test("vendor can view booking response controls", async ({ page }) => {
+    const pendingBooking = page.getByRole("list", { name: "Pending bookings", exact: true }).getByRole("listitem").first();
+    await expect(pendingBooking, "The vendor fixture must include a pending booking").toBeVisible();
+    await pendingBooking.getByRole("link", { name: /^View details for booking / }).click();
+    await expect(page).toHaveURL(/\/vendor\/bookings\/[^/?]+$/);
+    await expect(page.getByRole("button", { name: "Accept", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Reject", exact: true })).toBeVisible();
   });
 
   test("vendor can update availability", async ({ page }) => {
     await page.goto("/vendor/availability");
-
-    // Verify availability page loads
     await expect(page).toHaveURL("/vendor/availability");
-
-    // Verify calendar or availability form
-    await expect(
-      page.locator("h1:has-text('Availability'), [data-testid='availability-calendar']")
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Availability", exact: true })).toBeVisible();
   });
 
   test("vendor can view earnings", async ({ page }) => {
     await page.goto("/vendor/earnings");
-
-    // Verify earnings page loads
     await expect(page).toHaveURL("/vendor/earnings");
-
-    // Verify earnings elements
-    await expect(
-      page.locator("h1:has-text('Earnings'), text=Total Earnings")
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Earnings & Penalties", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Total Earnings", exact: true })).toBeVisible();
   });
 });

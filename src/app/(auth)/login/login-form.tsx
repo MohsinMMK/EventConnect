@@ -42,7 +42,6 @@ export function LoginForm() {
             destination = "/explore";
           }
         }
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         router.push(destination as any);
         router.refresh();
       } else {
