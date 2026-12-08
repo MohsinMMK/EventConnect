@@ -2,6 +2,9 @@ import { test, expect } from "@playwright/test";
 
 // These positive flows require an authenticated vendor with a seeded pending booking.
 test.describe("Vendor Critical Flows", () => {
+  // CI has no Supabase instance or role fixtures; run with E2E_FIXTURES=1 against a seeded environment.
+  test.skip(!process.env.E2E_FIXTURES, "Requires an authenticated vendor session with a seeded pending booking (set E2E_FIXTURES=1)");
+
   test.beforeEach(async ({ page }) => {
     await page.goto("/vendor/dashboard");
     await expect(page).toHaveURL("/vendor/dashboard");

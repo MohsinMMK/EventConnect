@@ -2,6 +2,9 @@ import { test, expect } from "@playwright/test";
 
 // These positive flows require an authenticated customer and seeded vendors.
 test.describe("Customer Critical Flows", () => {
+  // CI has no Supabase instance or role fixtures; run with E2E_FIXTURES=1 against a seeded environment.
+  test.skip(!process.env.E2E_FIXTURES, "Requires an authenticated customer session and seeded vendors (set E2E_FIXTURES=1)");
+
   test.beforeEach(async ({ page }) => {
     await page.goto("/explore");
     await expect(page).toHaveURL("/explore");

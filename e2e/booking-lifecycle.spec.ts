@@ -1,6 +1,9 @@
 import { test, expect } from "@playwright/test";
 
 test.describe("Booking Lifecycle E2E", () => {
+  // CI has no Supabase instance or role fixtures; run with E2E_FIXTURES=1 against a seeded environment.
+  test.skip(!process.env.E2E_FIXTURES, "Requires authenticated customer/vendor sessions and seeded bookings (set E2E_FIXTURES=1)");
+
   test("complete booking flow: request -> accept -> pay", async ({ page }) => {
     // Step 1: Customer submits request
     await page.goto("/explore");
